@@ -1,0 +1,19 @@
+/* Charts, gleich im Programm und am Handy */
+.kv{display:grid;gap:10px;min-width:0}
+.kv-kopf{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
+.kv-stand{flex:1;min-width:170px}.kv-stand b{display:block;font-size:26px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
+.kv-stand span{color:var(--tx2);font-size:13px;font-variant-numeric:tabular-nums}.kv-stand i{font-style:normal;white-space:nowrap}
+.kv-bild{min-width:0;overflow:hidden}.kv-bild svg{display:block;touch-action:pan-y;cursor:crosshair;outline-offset:-2px}
+.kv-bild text{font-size:12px;fill:var(--tx2);font-variant-numeric:tabular-nums}
+.kv-g{stroke:var(--line)}.kv-0{stroke:var(--tx2);opacity:.6}.kv-fl{opacity:.16}
+.kv-faden line{stroke:var(--tx2)}.kv-faden circle{stroke:var(--p1);stroke-width:2}
+.kv-marke circle{fill:var(--p1);stroke:var(--tx);stroke-width:1.6}.kv-marke path{stroke:var(--tx);stroke-width:1.8;stroke-linecap:round;fill:none}
+.kv-marke.kv-ab circle{fill:var(--tx)}.kv-marke.kv-ab path{stroke:var(--p1)}
+.kv-wahl{display:flex;gap:2px;background:var(--p2);border:1px solid var(--line);border-radius:11px;padding:3px;max-width:100%;flex-wrap:wrap;justify-self:start}
+.kv-wahl button{border:0;background:none;color:var(--tx2);padding:6px 12px;border-radius:8px;white-space:nowrap;font-size:13.5px}
+.kv-wahl button.an{background:var(--ac);color:#fff}
+.kv-leg{display:flex;flex-wrap:wrap;gap:5px 18px;font-size:13px;color:var(--tx2)}.kv-leg:empty,.kv-hin:empty{display:none}
+.kv-leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:7px;vertical-align:4px}.kv-leg b{color:var(--tx);font-weight:600;font-variant-numeric:tabular-nums}
+.kv-hin{font-size:12.5px;color:var(--tx2);margin:0}
+.kv-leer{padding:36px 12px;text-align:center;color:var(--tx2)}
+.kv-funken{display:block;width:100%;height:36px}
