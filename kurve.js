@@ -33,7 +33,8 @@ export function funken(werte, farbe, b = 120, h = 36) {
    tage: ISO-Daten. modi: [{k, l, fmt, achse, reihen: [{name, farbe, werte, strich, flaeche}], relativ, null0, marken: [{i, art, text}], hinweis}]
    relativ: Werte sind aufgelaufene Entwicklung (0.12 = 12 %) und beginnen im gewählten Zeitraum bei null.
    wahl: Objekt {modus, zeit}, das die Auswahl über Neuzeichnungen hinweg merkt. */
-export function kurvenfeld(el, { tage, modi, wahl = {}, H = 300, zeiten = ZEITEN, klick }) {
+export function kurvenfeld(el, { tage, modi, wahl = {}, H = 300, zeiten = ZEITEN, klick, tagText }) {
+  const zp = d => (tagText || tag)(d);
   const gesamt = tage.length ? (T(tage.at(-1)) - T(tage[0])) / TAG : 0;
   modi = modi.filter(m => m.reihen.some(r => r.werte.filter(v => v != null).length > 0));
   if (!modi.length) { el.innerHTML = '<div class="kv-leer">Noch keine Werte.</div>'; return }
@@ -45,6 +46,12 @@ export function kurvenfeld(el, { tage, modi, wahl = {}, H = 300, zeiten = ZEITEN
   el.innerHTML = `<div class="kv-kopf"><div class="kv-stand" aria-live="off"></div>${modi.length > 1 ? `<div class="kv-wahl" role="group" aria-label="Ansicht">${modi.map(m => `<button type="button" data-m="${esc(m.k)}">${esc(m.l)}</button>`).join('')}</div>` : ''}</div><div class="kv-bild"></div><div class="kv-leg"></div>${zeiten.length > 1 ? `<div class="kv-wahl kv-zeit" role="group" aria-label="Zeitraum">${zeiten.map(([l]) => `<button type="button" data-z="${l}">${l}</button>`).join('')}</div>` : ''}<p class="kv-hin"></p>`;
   const q = s => el.querySelector(s), qa = s => [...el.querySelectorAll(s)];
   let breite = 0;
+  // Platz für Kopfzeile, Legende und Hinweis bleibt über alle Ansichten gleich, damit beim Wechseln und Wischen nichts verspringt
+  q('.kv-bild').style.minHeight = H + 'px';
+  const mitLeg = Math.max(...modi.map(m => m.reihen.length)); q('.kv-leg').hidden = mitLeg < 2;
+  const ruhig = () => { const h = q('.kv-hin'), l = q('.kv-leg'); h.style.minHeight = l.style.minHeight = ''; const alt = h.textContent; let a = 0; for (const m of modi) { h.textContent = m.hinweis || ''; a = Math.max(a, m.hinweis ? h.offsetHeight : 0) } h.textContent = alt; h.style.minHeight = a + 'px'; h.hidden = !a; if (mitLeg > 1) { const spalten = Math.max(1, Math.floor((breite + 14) / 164)); l.style.minHeight = Math.ceil(mitLeg / spalten) * 21 - 1 + 'px' } };
+  const rand = m => { const a = m.achse || m.fmt, w = m.reihen.flatMap(r => r.werte.filter(v => v != null)); return Math.max(...stufen(Math.min(...w, ...(m.null0 ? [0] : [])), Math.max(...w, ...(m.null0 ? [0] : []))).map(v => a(v).length)) };
+  const raender = Math.min(84, Math.max(...modi.map(rand)) * 6.9 + 12);
   const male = () => {
     const m = modi.find(x => x.k === wahl.modus), ende = T(tage.at(-1)), tief = zeiten.find(z => z[0] === wahl.zeit)[1], ab = ende - tief * TAG;
     qa('[data-m]').forEach(b => { b.classList.toggle('an', b.dataset.m === m.k); b.setAttribute('aria-pressed', b.dataset.m === m.k) });
@@ -56,10 +63,10 @@ export function kurvenfeld(el, { tage, modi, wahl = {}, H = 300, zeiten = ZEITEN
       return { ...r, w };
     }).filter(r => r.w.some(x => x != null));
     const D = tage.slice(v0), alle = R.flatMap(r => r.w).filter(x => x != null);
-    if (!alle.length) { q('.kv-bild').innerHTML = '<div class="kv-leer">In diesem Zeitraum gibt es keine Werte.</div>'; q('.kv-stand').textContent = ''; q('.kv-leg').innerHTML = ''; return }
+    if (!alle.length) { q('.kv-bild').innerHTML = '<div class="kv-leer">In diesem Zeitraum gibt es keine Werte.</div>'; q('.kv-stand').innerHTML = '<b>–</b><span>&nbsp;</span>'; q('.kv-leg').innerHTML = ''; return }
     const erste = Math.min(...R.map(r => r.w.findIndex(x => x != null))), letzte = Math.max(...R.map(r => r.w.findLastIndex(x => x != null)));
     const a0 = T(D[erste]), b0 = Math.max(T(D[letzte]), a0 + TAG), st = stufen(Math.min(...alle, ...(m.null0 ? [0] : [])), Math.max(...alle, ...(m.null0 ? [0] : []))), lo = st[0], hi = st.at(-1);
-    const W = breite, achse = m.achse || m.fmt, li = Math.min(84, Math.max(...st.map(v => achse(v).length)) * 6.9 + 12), un = 26, re = 12;
+    const W = breite, achse = m.achse || m.fmt, li = Math.max(raender, Math.min(84, Math.max(...st.map(v => achse(v).length)) * 6.9 + 12)), un = 26, re = 12;
     const x = t => li + (t - a0) / (b0 - a0) * (W - li - re), y = v => 10 + (hi - v) / (hi - lo) * (H - un - 10);
     const weg = r => { let d = '', offen = false; r.w.forEach((v, i) => { if (v == null) return; d += (offen ? 'L' : 'M') + x(T(D[i])).toFixed(1) + ' ' + y(v).toFixed(1); offen = true }); return d };
     const eins = R.length === 1 || R[0].flaeche, punkte = r => r.w.filter(v => v != null).length;
@@ -74,11 +81,11 @@ export function kurvenfeld(el, { tage, modi, wahl = {}, H = 300, zeiten = ZEITEN
     const stand = i => { // ohne Finger oder Maus: letzter Stand mit Veränderung im Zeitraum
       const j = i ?? D.length - 1, letzt = r => { for (let k = j; k >= 0; k--) if (r.w[k] != null) return [r.w[k], k]; return [null, j] }, [v, k] = letzt(R[0]), erst = R[0].w.find(z => z != null), mk = i != null && marken.filter(z => z.i - v0 === k);
       const diff = m.relativ || v == null ? null : v - erst, ton = z => z >= 0 ? 'gut' : 'schlecht', vor = z => z > 0 ? '+' : '';
-      q('.kv-stand').innerHTML = `<b${m.relativ || m.ton ? ` class="${ton(v)}"` : ''}>${m.relativ ? vor(v) : ''}${esc(v == null ? '–' : m.fmt(v))}</b><span>${tag(D[k])}${diff != null && punkte(R[0]) > 1 && !m.ohneDiff ? ` · seit ${tag(D[R[0].w.findIndex(z => z != null)])} <i class="${m.neutral ? '' : ton(diff)}">${vor(diff)}${esc(m.fmt(diff))}</i>` : ''}${mk && mk.length ? ` · ${esc(mk.map(z => z.text).join(', '))}` : ''}</span>`;
-      q('.kv-leg').innerHTML = R.length > 1 ? R.map(r => `<span><i></i>${esc(r.name)} <b>${esc((z => z == null ? '–' : (m.relativ ? vor(z) : '') + m.fmt(z))(letzt(r)[0]))}</b></span>`).join('') : '';
+      q('.kv-stand').innerHTML = `<b${m.relativ || m.ton ? ` class="${ton(v)}"` : ''}>${m.relativ ? vor(v) : ''}${esc(v == null ? '–' : m.fmt(v))}</b><span>${m.reihen.length > 1 ? esc(m.reihen[0].name) + ' · ' : ''}${zp(D[k])}${diff != null && punkte(R[0]) > 1 && !m.ohneDiff ? ` · seit ${zp(D[R[0].w.findIndex(z => z != null)])} <i class="${m.neutral ? '' : ton(diff)}">${vor(diff)}${esc((m.dfmt || m.fmt)(diff))}</i>` : ''}${mk && mk.length ? ` · ${esc(mk.map(z => z.text).join(', '))}` : ''}</span>`;
+      q('.kv-leg').innerHTML = R.length > 1 ? R.map(r => `<span><i></i><em>${esc(r.name)}</em> <b>${esc((z => z == null ? '–' : (m.relativ ? vor(z) : '') + m.fmt(z))(letzt(r)[0]))}</b></span>`).join('') : '';
       qa('.kv-leg i').forEach((e, n) => { e.style.background = R[n].strich ? 'none' : R[n].farbe; if (R[n].strich) e.style.borderTop = `2px dashed ${R[n].farbe}` });
     };
-    stand(); q('.kv-hin').textContent = m.hinweis || ''; q('.kv-hin').hidden = !m.hinweis;
+    stand(); q('.kv-hin').textContent = m.hinweis || '';
     const svg = q('svg'), faden = q('.kv-faden'), px = D.map(d => x(T(d))); let hier = null;
     const zeig = i => {
       hier = i; faden.setAttribute('visibility', i == null ? 'hidden' : 'visible'); if (i == null) return stand();
@@ -87,11 +94,11 @@ export function kurvenfeld(el, { tage, modi, wahl = {}, H = 300, zeiten = ZEITEN
     };
     const bei = e => { const p = e.clientX - svg.getBoundingClientRect().left; let b = erste; for (let i = erste; i <= letzte; i++) if (R.some(r => r.w[i] != null) && Math.abs(px[i] - p) < Math.abs(px[b] - p)) b = i; return b };
     svg.onpointermove = e => zeig(bei(e)); svg.onpointerdown = e => zeig(bei(e));
-    svg.onpointerleave = e => { if (e.pointerType === 'mouse') zeig(null) }; svg.onblur = () => zeig(null);
+    svg.onpointerleave = svg.onpointerup = svg.onpointercancel = e => { if (e.type === 'pointerleave' || e.pointerType !== 'mouse') zeig(null) }; svg.onblur = () => zeig(null);
     svg.onkeydown = e => { const r = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!r) return; e.preventDefault(); let i = (hier ?? letzte + (r < 0 ? 1 : 0)) + r; while (i > erste && i < letzte && !R.some(z => z.w[i] != null)) i += r; zeig(Math.max(erste, Math.min(letzte, i))) };
     if (klick) svg.onclick = e => klick(D[bei(e)]);
   };
   qa('[data-m]').forEach(b => b.onclick = () => { wahl.modus = b.dataset.m; male() });
   qa('[data-z]').forEach(b => b.onclick = () => { wahl.zeit = b.dataset.z; male() });
-  new ResizeObserver(() => { const w = Math.floor(q('.kv-bild')?.clientWidth || 0); if (w > 60 && w !== breite) { breite = w; male() } }).observe(q('.kv-bild'));
+  new ResizeObserver(() => { const w = Math.floor(q('.kv-bild')?.clientWidth || 0); if (w > 60 && w !== breite) { breite = w; ruhig(); male() } }).observe(q('.kv-bild'));
 }
