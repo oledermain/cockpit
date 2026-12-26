@@ -122,16 +122,21 @@ export function capAehnlich(R, i, gebiet) {
   const f = i.flaeche, b = i.baujahr, namen = [f && (f < 40.5 ? 'bis 40 m²' : f < 60.5 ? '41 bis 60 m²' : f < 90.5 ? '61 bis 90 m²' : 'über 90 m²'), b && (b < 1970 ? 'Baujahr bis 1969' : b < 2000 ? 'Baujahr 1970 bis 1999' : b < 2016 ? 'Baujahr 2000 bis 2015' : 'Baujahr ab 2016')];
   return namen.map(x => r.seg.find(s => s[0] === x && s[1] === 'Markt')).filter(Boolean).map(s => [`Üblich für ${s[0].startsWith('Bau') ? s[0] : 'Wohnungen ' + s[0]}`, bis(s[3], s[4])]);
 }
+// Texte aus der Prüfung des Exposés: Fazit, Pluspunkte, Haken, offene Fragen
+export const pruefText = x => [x?.fazit || '', ...['pluspunkte', 'haken', 'offene_fragen'].map(k => [x?.[k] || []].flat())];
+export const PRUEFTITEL = [['Pluspunkte', 'var(--gut)'], ['Haken', 'var(--warn)'], ['Offene Fragen', 'var(--act)']];
 // Gezahlte Preise. Bei zu wenigen oder unbekannt vielen Verkäufen steht nur der Preis da, ohne Cap Rate und ohne Vergleich.
 const verkauf = r => { const a = r.amtlich; if (!a) return null; const f = `${a.faelle ? `${n(a.faelle)} Verkäufe` : 'Fallzahl nicht genannt'}${ausArtikel(r) ? ', aus einem Artikel' : ''}`;
   if (a.vergleichbar === 0) return a.preis_qm && ['Gezahlter Preis je m²', `${n(a.preis_qm)} €`, `${f}. Nicht vergleichbar`];
   return (a.cap ?? a.brutto) != null && ['Aus echten Verkäufen', p1(a.cap ?? a.brutto), `${a.cap != null ? 'Cap Rate' : 'Bruttorendite'}${a.preis_qm ? ` bei ${n(a.preis_qm)} € je m²` : ''}, ${f}`] };
 // Kennzahlen eines Gebiets: [Name, Wert, Erklärung]
-export const capWerte = r => [['Bruttorendite', p1(r.brutto), 'Jahresmiete durch Kaufpreis, ohne Kosten'], ['Üblicher Kaufpreis je m²', `${n(r.preis)} €`, `${n(r.preis_von)} bis ${n(r.preis_bis)} €`], ['Übliche neue Miete je m²', `${n(r.miete, 2)} €`, r.angebot && r.ohne_bremse ? `mit Mietpreisbremse, Angebote bei ${n(r.angebot, 2)} €` : 'bei neuer Vermietung'],
+export const capWerte = r => [['Bruttorendite', p1(r.brutto), 'Jahresmiete durch Kaufpreis, ohne Kosten'], ['Üblicher Kaufpreis je m²', `${n(r.preis)} €`, `${n(r.preis_von)} bis ${n(r.preis_bis)} €`], ['Übliche neue Miete je m²', `${n(r.miete, 2)} €`, r.angebot && r.ohne_bremse ? `mit Mietpreisbremse, Angebote bei ${n(r.angebot, 2)} €` : 'bei neuer Vermietung'], r.miete_amt?.miete_qm && ['Miete laut Marktbericht je m²', `${n(r.miete_amt.miete_qm, 2)} €`, (r.miete_amt.basis || '').match(/für (\d+ m².*?) beim/)?.[1] || 'amtlicher Mittelwert'],
   r.abschlag != null && ['Abschlag bis Cashflow null', `${n(r.abschlag)} %`, 'vom üblichen Kaufpreis'], r.ohne_bremse && ['Ohne Mietpreisbremse', p1(r.ohne_bremse), 'Cap Rate mit der Angebotsmiete'], verkauf(r)].filter(Boolean);
 // Direkt aus dem Bericht des Gutachterausschusses oder nur aus einem Artikel, der ihn zitiert
 const ausArtikel = r => /zitiert nach/i.test(r.amtlich?.basis || '');
 export const verkaufHerkunft = r => ausArtikel(r) ? 'Echte Verkäufe, aus einem Artikel, der den Gutachterausschuss zitiert. Den Bericht selbst haben wir nicht geprüft:' : 'Echte Verkäufe, direkt vom Gutachterausschuss:';
 export const capGrundlage = r => `${r.geschaetzt ? 'Geschätzt, weil es keinen eigenen Marktpreis gibt. ' : ''}Verlässlichkeit: ${r.belastbar}. ${r.anzahl ? `Wir haben hier ${n(r.anzahl)} eigene Inserate bis 150.000 €. Der Marktpreis beruht auf mehr Angeboten.` : 'Eigene Inserate bis 150.000 € haben wir hier gerade nicht.'}`;
 export const capSegmente = (r, art) => r.seg.filter(s => art === 'Inserate' ? s[1] === art : s[1] === 'Markt' && s[0].startsWith('Baujahr') === (art === 'Baujahr')).map(s => ({ name: /^vermietet/.test(s[0]) ? 'Vermietete Inserate' : s[0][0].toUpperCase() + s[0].slice(1), mitte: s[2], von: s[3], bis: s[4], zusatz: art === 'Inserate' ? `${n(s[8])} Inserate` : `${n(s[6])} € je m²` }));
+// Hinweise zu einzelnen Baujahren, etwa was laut Marktbericht wirklich gezahlt wurde
+export const capHinweise = r => r.seg.filter(s => s[9]).map(s => `${s[0]}: ${s[9]}`);
 export const capOrte = (R, wissen, zahl, folge) => { const z = new Map(zahl), w = { cap: r => r.mitte, zahl: r => z.get(r.ort) || 0, lage: r => wissen?.[r.ort]?.lage_score ?? -1 }[folge]; return Object.values(R?.orte || {}).filter(r => !r.teil).sort((a, b) => w(b) - w(a) || b.mitte - a.mitte).map(r => ({ ...r, k: r.ort, name: r.ort, zusatz: [r.geschaetzt && 'geschätzt', folge === 'lage' && wissen?.[r.ort]?.lage_score != null ? `Lage ${n(wissen[r.ort].lage_score)}` : z.get(r.ort) && `${n(z.get(r.ort))} ${z.get(r.ort) === 1 ? 'Inserat' : 'Inserate'}`].filter(Boolean).join(', ') })) };
