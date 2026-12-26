@@ -70,6 +70,15 @@ const GRUPPEN = [['Bevölkerung', /^Einwohner$|^Bevölkerung|alter|Wanderung/], 
 export const makroGruppen = M => { const g = GRUPPEN.map(([l]) => [l, []]); (M || []).forEach((m, i) => g[GRUPPEN.findIndex(([, r]) => r.test(m.k))][1].push({ ...m, i })); return g.filter(x => x[1].length) };
 export const makroChart = (m, farbe, zweite) => ({ tage: m.tage, zeiten: [['Max', 1e6]], tagText: d => String(d).slice(0, 4), modi: [{ k: 'm', l: m.k, fmt: einh(m), achse: v => n(v, Math.abs(v) < 100 && v % 1 ? 1 : 0), neutral: 1, ohneDiff: neuZaehlung(m),
   reihen: neuZaehlung(m) ? [['Zensus 2022', t => t >= '2022', farbe], ['Zensus 2011', t => t < '2022', zweite]].map(([name, g, f]) => ({ name, farbe: f, werte: m.werte.map((v, i) => g(m.tage[i]) ? v : null) })) : [{ name: m.k, farbe, werte: m.werte }] }] });
+// Der Leerstand wurde nur an Zensus-Stichtagen gezählt. Eine Linie dazwischen wäre erfunden, deshalb Balken.
+export const stichtage = m => m.k === 'Leerstandsquote' && m.werte.length > 1 ? m.tage.map((t, i) => [t.slice(0, 4), m.werte[i]]) : null;
+// Einwohner mehrerer Orte im Vergleich, vor und nach der Neuzählung getrennt, damit der Zensus nicht wie Wachstum aussieht
+export function einwohnerVergleich(wissen, orte, farben) {
+  const l = orte.map(o => [o, wissen?.[o]?.makro?.find(m => m.k === 'Einwohner')]).filter(([, m]) => m && m.tage.filter(t => t < '2022').length > 5 && m.tage.filter(t => t >= '2022').length > 2).slice(0, 5); if (l.length < 2) return null;
+  const tage = [...new Set(l.flatMap(([, m]) => m.tage))].sort();
+  const modus = (k, name, g) => ({ k, l: name, relativ: 1, null0: 1, neutral: 1, fmt: pct, achse: v => n(100 * v, 1) + ' %', reihen: l.map(([o, m], i) => { const p = m.tage.map((t, j) => [t, m.werte[j]]).filter(([t]) => g(t)), w = new Map(p); return { name: o, farbe: farben[i], werte: tage.map(t => w.has(t) ? w.get(t) / p[0][1] - 1 : null) } }) });
+  return { tage, zeiten: [['Max', 1e6]], tagText: d => String(d).slice(0, 4), modi: [modus('neu', 'Seit 2022', t => t >= '2022'), modus('alt', '2011 bis 2021', t => t < '2022')] };
+}
 // Orte nach einer Makrozahl oder der Lage vergleichen. wissen: {Schlüssel: Profil}
 export function ortsKennzahlen(wissen) {
   const W = Object.values(wissen || {}).filter(w => !w.stadtteil), K = [], alle = W.flatMap(w => w.makro || []);
@@ -86,7 +95,7 @@ const med = l => { const s = l.filter(x => x != null).sort((a, b) => a - b); ret
 // Gebiete einer Stadt: Umrisse aus der Recherche, sonst die Mitte der Inserate je Stadtteil. inserate: [{ort, stadtteil, lat, lon}]
 export function stadtGebiete(ort, wissen, inserate) {
   const W = wissen || {}, l = inserate.filter(i => i.ort === ort), zahl = t => l.filter(i => i.stadtteil === t).length, G = W[ort]?.gebiete || [];
-  const alle = G.length ? G.map(g => ({ ...g, score: g.lage_score ?? W[`${ort}|${g.name}`]?.lage_score ?? null, zahl: zahl(g.name) }))
+  const alle = G.length ? G.map(g => ({ ...g, score: g.lage_score ?? W[`${ort}|${g.name}`]?.lage_score ?? null, zahl: l.filter(i => i.stadtteil === g.name || g.alias?.includes(i.stadtteil)).length }))
     : [...new Set([...l.map(i => i.stadtteil), ...Object.values(W).filter(w => w.ort === ort).map(w => w.stadtteil)])].filter(t => t && t !== ort).map(t => { const x = l.filter(i => i.stadtteil === t && i.lat); return { name: t, score: W[`${ort}|${t}`]?.lage_score ?? null, kurz: W[`${ort}|${t}`]?.kurz, zahl: zahl(t), lat: med(x.map(i => i.lat)), lon: med(x.map(i => i.lon)) } });
   alle.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.zahl - a.zahl || a.name.localeCompare(b.name, 'de')); alle.forEach(g => g.farbe = lageFarbe(g.score));
   const flaechen = alle.filter(g => g.polygon), punkte = alle.filter(g => !g.polygon && g.lat).map((g, i) => ({ ...g, id: i, ort, art: 'teil', schild: g.score ?? '–' })), noten = alle.filter(g => g.score != null).map(g => g.score);

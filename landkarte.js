@@ -112,7 +112,7 @@ export async function karte(el, { objekte = [], auf: oeffne, region = [], farbig
   const [a, b, c, d] = $$('button', zb);
   a.onclick = () => zoom(2); b.onclick = () => zoom(.5); if (c) { c.onclick = () => { nah(); male() }; d.onclick = () => { zu(LAND, 16); male() } }
   const q = document.createElement('div'); q.className = 'kquelle';
-  setze(q, html`© <a href="https://www.bkg.bund.de" target="_blank" rel="noopener noreferrer">BKG</a> (${new Date().getFullYear()}) <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener noreferrer">dl-de/by-2-0</a>, <a href="https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_topplusopen.html" target="_blank" rel="noopener noreferrer">Datenquellen</a>${farbig ? '' : ', Farben verändert'}`);
+  setze(q, html`© <a href="https://www.bkg.bund.de" target="_blank" rel="noopener noreferrer">BKG</a> (${new Date().getFullYear()}) <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener noreferrer">dl-de/by-2-0</a>, <a href="https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_topplusopen.html" target="_blank" rel="noopener noreferrer">Datenquellen</a>${farbig ? '' : ', Farben verändert'}${flaechen.length ? html`. Stadtteile © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap-Mitwirkende</a>` : ''}`);
   el.append(zb, q);
   new ResizeObserver(() => { if (el.isConnected) { if (fest) nah(); male() } }).observe(el);
   male();
