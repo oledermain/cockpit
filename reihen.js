@@ -122,9 +122,13 @@ export function capAehnlich(R, i, gebiet) {
   const f = i.flaeche, b = i.baujahr, namen = [f && (f < 40.5 ? 'bis 40 m²' : f < 60.5 ? '41 bis 60 m²' : f < 90.5 ? '61 bis 90 m²' : 'über 90 m²'), b && (b < 1970 ? 'Baujahr bis 1969' : b < 2000 ? 'Baujahr 1970 bis 1999' : b < 2016 ? 'Baujahr 2000 bis 2015' : 'Baujahr ab 2016')];
   return namen.map(x => r.seg.find(s => s[0] === x && s[1] === 'Markt')).filter(Boolean).map(s => [`Üblich für ${s[0].startsWith('Bau') ? s[0] : 'Wohnungen ' + s[0]}`, bis(s[3], s[4])]);
 }
+// Gezahlte Preise. Bei zu wenigen oder unbekannt vielen Verkäufen steht nur der Preis da, ohne Cap Rate und ohne Vergleich.
+const verkauf = r => { const a = r.amtlich; if (!a) return null; const f = `${a.faelle ? `${n(a.faelle)} Verkäufe` : 'Fallzahl nicht genannt'}${ausArtikel(r) ? ', aus einem Artikel' : ''}`;
+  if (a.vergleichbar === 0) return a.preis_qm && ['Gezahlter Preis je m²', `${n(a.preis_qm)} €`, `${f}. Nicht vergleichbar`];
+  return (a.cap ?? a.brutto) != null && ['Aus echten Verkäufen', p1(a.cap ?? a.brutto), `${a.cap != null ? 'Cap Rate' : 'Bruttorendite'}${a.preis_qm ? ` bei ${n(a.preis_qm)} € je m²` : ''}, ${f}`] };
 // Kennzahlen eines Gebiets: [Name, Wert, Erklärung]
 export const capWerte = r => [['Bruttorendite', p1(r.brutto), 'Jahresmiete durch Kaufpreis, ohne Kosten'], ['Üblicher Kaufpreis je m²', `${n(r.preis)} €`, `${n(r.preis_von)} bis ${n(r.preis_bis)} €`], ['Übliche neue Miete je m²', `${n(r.miete, 2)} €`, r.angebot && r.ohne_bremse ? `mit Mietpreisbremse, Angebote bei ${n(r.angebot, 2)} €` : 'bei neuer Vermietung'],
-  r.abschlag != null && ['Abschlag bis Cashflow null', `${n(r.abschlag)} %`, 'vom üblichen Kaufpreis'], r.ohne_bremse && ['Ohne Mietpreisbremse', p1(r.ohne_bremse), 'Cap Rate mit der Angebotsmiete'], r.amtlich && (r.amtlich.cap ?? r.amtlich.brutto) != null && ['Aus echten Verkäufen', p1(r.amtlich.cap ?? r.amtlich.brutto), `${r.amtlich.cap != null ? 'Cap Rate' : 'Bruttorendite'}${r.amtlich.preis_qm ? ` bei ${n(r.amtlich.preis_qm)} € je m²` : ''}, ${r.amtlich.faelle ? `${n(r.amtlich.faelle)} Verkäufe` : 'Fallzahl nicht genannt'}${ausArtikel(r) ? ', aus einem Artikel' : ''}`]].filter(Boolean);
+  r.abschlag != null && ['Abschlag bis Cashflow null', `${n(r.abschlag)} %`, 'vom üblichen Kaufpreis'], r.ohne_bremse && ['Ohne Mietpreisbremse', p1(r.ohne_bremse), 'Cap Rate mit der Angebotsmiete'], verkauf(r)].filter(Boolean);
 // Direkt aus dem Bericht des Gutachterausschusses oder nur aus einem Artikel, der ihn zitiert
 const ausArtikel = r => /zitiert nach/i.test(r.amtlich?.basis || '');
 export const verkaufHerkunft = r => ausArtikel(r) ? 'Echte Verkäufe, aus einem Artikel, der den Gutachterausschuss zitiert. Den Bericht selbst haben wir nicht geprüft:' : 'Echte Verkäufe, direkt vom Gutachterausschuss:';
