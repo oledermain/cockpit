@@ -301,7 +301,7 @@ const insights = {
     chipsNach((_, w) => GF.g = w); nach(() => $$('[data-rf]').forEach(e => { const r = R[+e.dataset.rf]; e.innerHTML = funken(kurzWerte(r, 60), farbe(r), 90, 30) }));
     return html`${N.length ? html`<div class="reihe"><h2>News</h2><a class="knopf kl" href="#insights/news">Alle ${n(N.length)}</a></div>${meldungGross([...N.slice(0, 12)].sort((a, b) => (b.gewicht || 0) - (a.gewicht || 0))[0])}` : ''}
       ${G.length ? html`<h2>Charts</h2>${G.length > 1 ? chips('g', G.map(g => [g, g]), g) : ''}<div class="feld" data-kv="markt"></div><div class="feld zlf">${l.map(r => { const s = seitJahr(r); return html`<a class="ortk" href="#insights/r/${r.i}"><div><b>${r.kurz}</b><small>${s ? `1 Jahr: ${s.text}` : zeitpunkt(r)(r.tage.at(-1))}</small></div><div class="fu" data-rf="${r.i}"></div><div class="rechts num"><b>${rf(r)(r.werte.at(-1))}</b></div>${ic('rechts')}</a>` })}</div>` : ''}
-      ${z.length ? html`<h2>Bauzinsen heute</h2><div class="zinsen">${z.map(z => html`<a href="#insights/z"><small>${z.jahre} Jahre</small><b class="num">${n(z.wert, 2)} %</b></a>`)}</div><p class="leise klein">Bei 80 % Beleihung, Stand ${dat(z[0].datum)}. Antippen zeigt andere Beleihungen.</p>` : ''}`;
+      ${z.length ? html`<h2>Bauzinsen heute</h2><div class="zinsen">${z.map(z => html`<a href="#insights/z"><small>${z.jahre} Jahre</small><b class="num">${n(z.wert, 2)} %</b></a>`)}</div><p class="leise klein">Effektivzins bei 80 % Beleihung, Stand ${dat(z[0].datum)}. Antippen zeigt andere Beleihungen.</p>` : ''}`;
   },
   news() {
     const N = neuigkeiten(), T = [...new Set(N.map(x => x.thema))], l = N.filter(x => !NF.t || x.thema === NF.t); chipsNach((_, v) => NF.t = v);
@@ -318,7 +318,7 @@ const insights = {
   },
   z() {
     const z = D.bauzinsen || []; if (!z.length) return null;
-    return ['Bauzinsen', html`${[...new Set(z.map(x => x.ltv))].map(b => html`<h2>${b} % Beleihung</h2><div class="feld">${liste(z.filter(x => x.ltv === b).map(x => [`${x.jahre} Jahre fest`, html`<b>${n(x.wert, 2)} %</b>`]))}</div>`)}<p class="leise klein">Stand ${dat(z.map(x => x.datum).sort().at(-1))}. Beleihung heißt: Kredit im Verhältnis zum Kaufpreis.</p>`];
+    return ['Bauzinsen', html`${[...new Set(z.map(x => x.ltv))].map(b => html`<h2>${b} % Beleihung</h2><div class="feld">${liste(z.filter(x => x.ltv === b).map(x => [`${x.jahre} Jahre fest`, html`<b>${n(x.wert, 2)} %</b>`]))}</div>`)}<p class="leise klein">Effektivzins, Stand ${dat(z.map(x => x.datum).sort().at(-1))}. Beleihung heißt: Kredit im Verhältnis zum Kaufpreis.</p>`];
   },
 };
 
