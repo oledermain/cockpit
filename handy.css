@@ -90,3 +90,4 @@ textarea{font:15.5px/1.5 system-ui;color:var(--tx);background:var(--p2);border:1
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 #mt{display:grid;gap:12px}
 .kz3 small em{display:block;font-style:normal;opacity:.75;font-size:11px}.ins .vorl{color:var(--warn);font-weight:600}.was{margin-top:10px}.was summary{cursor:pointer;color:var(--act);font-size:14px;padding:6px 0}.was p{font-size:14.5px;line-height:1.5;margin:6px 0 0}
+.ins .kurzfazit{margin:10px 0 0;color:var(--tx2);font-size:14px;line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
