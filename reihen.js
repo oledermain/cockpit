@@ -91,16 +91,40 @@ export function ortsKennzahlen(wissen) {
 // Lage der Stadtteile in vier Stufen einer Farbe, für alle Städte gleich
 export const LAGE = [[85, 'Lage ab 85', '#dcc0ff'], [75, '75 bis 84', '#a866ff'], [65, '65 bis 74', '#6d2fc4'], [0, 'unter 65', '#6b6a76']];
 export const lageFarbe = v => v == null ? '#3a3a42' : LAGE.find(([ab]) => v >= ab)[2];
+// Übliche Cap Rate je Stadtteil in vier gleich breiten Stufen zwischen dem niedrigsten und höchsten Wert der Stadt, sonst hätte oft die ganze Stadt eine Farbe
+const capStufen = l => { const v = l.filter(x => x != null), a = Math.floor(10 * Math.min(...v)) / 10, b = Math.max(...v), s = Math.max(.1, Math.ceil(10 * (b - a) / 4) / 10); return [3, 2, 1, 0].map((i, j) => [i ? a + i * s - 1e-9 : -1, i === 3 ? `ab ${n(a + 3 * s, 1)} %` : i ? `${n(a + i * s, 1)} bis ${n(a + (i + 1) * s, 1)} %` : `unter ${n(a + s, 1)} %`, LAGE[j][2]]) };
 const med = l => { const s = l.filter(x => x != null).sort((a, b) => a - b); return s[s.length >> 1] };
 // Gebiete einer Stadt: Umrisse aus der Recherche, sonst die Mitte der Inserate je Stadtteil. inserate: [{ort, stadtteil, lat, lon}]
-export function stadtGebiete(ort, wissen, inserate) {
+export function stadtGebiete(ort, wissen, inserate, R, modus) {
   const W = wissen || {}, l = inserate.filter(i => i.ort === ort), zahl = t => l.filter(i => i.stadtteil === t).length, G = W[ort]?.gebiete || [];
   const alle = G.length ? G.map(g => ({ ...g, score: g.lage_score ?? W[`${ort}|${g.name}`]?.lage_score ?? null, zahl: l.filter(i => i.stadtteil === g.name || g.alias?.includes(i.stadtteil)).length }))
     : [...new Set([...l.map(i => i.stadtteil), ...Object.values(W).filter(w => w.ort === ort).map(w => w.stadtteil)])].filter(t => t && t !== ort).map(t => { const x = l.filter(i => i.stadtteil === t && i.lat); return { name: t, score: W[`${ort}|${t}`]?.lage_score ?? null, kurz: W[`${ort}|${t}`]?.kurz, zahl: zahl(t), lat: med(x.map(i => i.lat)), lon: med(x.map(i => i.lon)) } });
-  alle.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.zahl - a.zahl || a.name.localeCompare(b.name, 'de')); alle.forEach(g => g.farbe = lageFarbe(g.score));
-  const flaechen = alle.filter(g => g.polygon), punkte = alle.filter(g => !g.polygon && g.lat).map((g, i) => ({ ...g, id: i, ort, art: 'teil', schild: g.score ?? '–' })), noten = alle.filter(g => g.score != null).map(g => g.score);
+  alle.forEach(g => g.cap = R?.orte[`${ort}|${g.name}`]?.mitte ?? null); const nachCap = modus === 'cap' && alle.some(g => g.cap != null), w = g => nachCap ? g.cap : g.score;
+  alle.sort((a, b) => (w(b) ?? -1) - (w(a) ?? -1) || b.zahl - a.zahl || a.name.localeCompare(b.name, 'de')); const stufen = nachCap ? capStufen(alle.map(g => g.cap)) : LAGE; alle.forEach(g => g.farbe = w(g) == null ? '#3a3a42' : stufen.find(([ab]) => w(g) >= ab)[2]);
+  const flaechen = alle.filter(g => g.polygon), punkte = alle.filter(g => !g.polygon && g.lat).map((g, i) => ({ ...g, id: i, ort, art: 'teil', schild: nachCap ? n(g.cap, 1) : g.score ?? '–' })), noten = alle.filter(g => g.score != null).map(g => g.score);
   const ecken = flaechen.flatMap(g => g.polygon.flat(typeof g.polygon[0][0][0] === 'number' ? 1 : 2)).map(([lo, la]) => [la, lo]);
-  return { alle, flaechen, punkte, region: [...ecken, ...punkte.map(p => [p.lat, p.lon])], gleich: noten.length > 2 && new Set(noten).size === 1 };
+  return { alle, flaechen, punkte, region: [...ecken, ...punkte.map(p => [p.lat, p.lon])], nachCap, stufen, hatCap: alle.some(g => g.cap != null), gleich: !nachCap && noten.length > 2 && new Set(noten).size === 1 };
 }
 // Der eigene Ort zwischen den Orten mit den meisten Inseraten. k: Kennzahl mit w [[Ort, Wert]], orte: [[Ort, Inserate]]
 export const umfeld = (k, ort, orte, zahl = 8) => { const g = new Set([ort, ...[...orte].sort((a, b) => b[1] - a[1]).map(o => o[0]).filter(o => k.w.some(([x]) => x === o))].slice(0, zahl + (ort ? 0 : 1))); return k.w.filter(([o]) => g.has(o)) };
+
+// ---------- Marktübliche Cap Rate ----------
+// Die Stufe vergleicht nur mit dem Ort oder Stadtteil. Sie sagt nichts über den Cashflow.
+export const CAPSTUFE = { gut: ['besser als üblich', '#0aac23'], mitte: ['üblich', '#9a55ff'], schwach: ['schlechter als üblich', '#e76624'] };
+const p1 = v => n(v, 1) + ' %', bis = (a, b) => `${n(a, 1)} bis ${n(b, 1)} %`.replaceAll(' ', '\u00a0');
+// c: [von, mitte, bis, gut, schwach, Gebiet, Stufe]
+export const capKurz = c => c?.[6] ? `Cap Rate ${{ gut: 'besser als', mitte: 'wie', schwach: 'schlechter als' }[c[6]]} in ${c[5]} üblich` : '';
+export const capSatz = (c, cap, erb) => c[6] ? `${p1(100 * cap)} sind in ${c[5]} ${CAPSTUFE[c[6]][0]}. Üblich sind ${bis(c[4], c[3])}, im Mittel ${p1(c[1])}.` : `Üblich sind in ${c[5]} ${bis(c[4], c[3])}, im Mittel ${p1(c[1])}. ${erb ? 'Das gilt für Wohnungen ohne Erbbaurecht, deshalb gibt es hier keine Einordnung.' : 'Für dieses Inserat gibt es keine Einordnung.'}`;
+export const nullSatz = R => R?.null ? `Die gestrichelte Linie bei ${p1(R.null)} zeigt, ab wann die Miete bei höchster Finanzierung Zins und Tilgung deckt.` : '';
+// Vergleichbare Wohnungen im selben Gebiet nach Größe und Baujahr
+export function capAehnlich(R, i, gebiet) {
+  const r = R?.orte[`${i.ort}|${gebiet}`] || R?.orte[i.ort]; if (!r) return [];
+  const f = i.flaeche, b = i.baujahr, namen = [f && (f < 40.5 ? 'bis 40 m²' : f < 60.5 ? '41 bis 60 m²' : f < 90.5 ? '61 bis 90 m²' : 'über 90 m²'), b && (b < 1970 ? 'Baujahr bis 1969' : b < 2000 ? 'Baujahr 1970 bis 1999' : b < 2016 ? 'Baujahr 2000 bis 2015' : 'Baujahr ab 2016')];
+  return namen.map(x => r.seg.find(s => s[0] === x && s[1] === 'Markt')).filter(Boolean).map(s => [`Üblich für ${s[0].startsWith('Bau') ? s[0] : 'Wohnungen ' + s[0]}`, bis(s[3], s[4])]);
+}
+// Kennzahlen eines Gebiets: [Name, Wert, Erklärung]
+export const capWerte = r => [['Bruttorendite', p1(r.brutto), 'Jahresmiete durch Kaufpreis, ohne Kosten'], ['Üblicher Kaufpreis je m²', `${n(r.preis)} €`, `${n(r.preis_von)} bis ${n(r.preis_bis)} €`], ['Übliche neue Miete je m²', `${n(r.miete, 2)} €`, r.angebot && r.ohne_bremse ? `mit Mietpreisbremse, Angebote bei ${n(r.angebot, 2)} €` : 'bei neuer Vermietung'],
+  r.abschlag != null && ['Abschlag bis Cashflow null', `${n(r.abschlag)} %`, 'vom üblichen Kaufpreis'], r.ohne_bremse && ['Ohne Mietpreisbremse', p1(r.ohne_bremse), 'Cap Rate mit der Angebotsmiete'], r.amtlich && (r.amtlich.cap ?? r.amtlich.brutto) != null && ['Aus echten Verkäufen', p1(r.amtlich.cap ?? r.amtlich.brutto), `${r.amtlich.cap != null ? 'Cap Rate' : 'Bruttorendite'}${r.amtlich.faelle ? `, ${n(r.amtlich.faelle)} Verkäufe` : ''}`]].filter(Boolean);
+export const capGrundlage = r => `${r.geschaetzt ? 'Geschätzt, weil es keinen eigenen Marktpreis gibt. ' : ''}Verlässlichkeit: ${r.belastbar}. ${r.anzahl ? `Wir haben hier ${n(r.anzahl)} eigene Inserate bis 150.000 €. Der Marktpreis beruht auf mehr Angeboten.` : 'Eigene Inserate bis 150.000 € haben wir hier gerade nicht.'}`;
+export const capSegmente = (r, art) => r.seg.filter(s => art === 'Inserate' ? s[1] === art : s[1] === 'Markt' && s[0].startsWith('Baujahr') === (art === 'Baujahr')).map(s => ({ name: /^vermietet/.test(s[0]) ? 'Vermietete Inserate' : s[0][0].toUpperCase() + s[0].slice(1), mitte: s[2], von: s[3], bis: s[4], zusatz: art === 'Inserate' ? `${n(s[8])} Inserate` : `${n(s[6])} € je m²` }));
+export const capOrte = (R, wissen, zahl, folge) => { const z = new Map(zahl), w = { cap: r => r.mitte, zahl: r => z.get(r.ort) || 0, lage: r => wissen?.[r.ort]?.lage_score ?? -1 }[folge]; return Object.values(R?.orte || {}).filter(r => !r.teil).sort((a, b) => w(b) - w(a) || b.mitte - a.mitte).map(r => ({ ...r, k: r.ort, name: r.ort, zusatz: [r.geschaetzt && 'geschätzt', folge === 'lage' && wissen?.[r.ort]?.lage_score != null ? `Lage ${n(wissen[r.ort].lage_score)}` : z.get(r.ort) && `${n(z.get(r.ort))} ${z.get(r.ort) === 1 ? 'Inserat' : 'Inserate'}`].filter(Boolean).join(', ') })) };

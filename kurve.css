@@ -17,3 +17,4 @@
 .kv-hin{font-size:12.5px;color:var(--tx2);margin:0}
 .kv-leer{padding:36px 12px;text-align:center;color:var(--tx2)}
 .kv-funken{display:block;width:100%;height:36px}
+.spannen{display:block;width:100%;height:auto}.spannen line{stroke:var(--line)}.spannen .nul{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:4 4}.spannen text{font-size:12px;fill:var(--tx2)}.spannen .wt{font-size:14px;fill:var(--tx)}.spannen .we{font-weight:650}.spannen .zu{font-size:12px;font-weight:400;fill:var(--tx2)}.spannen .spur{fill:var(--p2)}.spannen .sp{fill:#8447d6}.spannen circle{fill:#fff;stroke:var(--p1);stroke-width:2}.spannen .fang{fill:transparent}.spannen g[data-o]{cursor:pointer;outline:0}.spannen g[data-o]:hover .fang,.spannen g[data-o]:focus-visible .fang{fill:var(--p2)}.spannen g[data-o]:hover .spur{fill:var(--line)}.skala{max-width:460px}
