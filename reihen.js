@@ -34,6 +34,25 @@ const alsTreppe = r => { const v = r.tage.slice(1).map(t => new Date(Date.parse(
 export const kurzWerte = (r, k) => (leitzins(r) ? alsTreppe(r) : r).werte.slice(-k);
 export const reihenChart = (r0, farbe) => { const r = leitzins(r0) ? alsTreppe(r0) : r0; return { tage: r.tage, tagText: zeitpunkt(r), modi: [{ k: 'r', l: r.kurz, fmt: rf(r), dfmt: punkte(r), achse: af(r), neutral: prozent(r), reihen: [{ name: r.kurz, farbe, werte: r.werte }] }] } };
 
+// ---------- Meldungen ----------
+// Die drei wichtigsten zuerst: höchstes Gewicht der letzten 14 Tage, bei wenigen Meldungen auch ältere. Der Rest folgt nach Datum.
+export function newsFolge(l) {
+  const alt = d => (Date.now() - Date.parse(d)) / 864e5, neu = (a, b) => String(b.datum).localeCompare(a.datum) || (b.gewicht || 0) - (a.gewicht || 0);
+  const f = [14, 45, 1e6].map(t => l.filter(x => alt(x.datum) <= t)).find(x => x.length >= 3) || l;
+  const top = [...f].sort((a, b) => (b.gewicht || 0) - (a.gewicht || 0) || neu(a, b)).slice(0, 3);
+  return { top, rest: l.filter(x => !top.includes(x)).sort(neu) };
+}
+const STRANG = [/zins|EZB|Notenbank|Bundesanleihe/i, /Inflation|Verbraucherpreis/i, /DAX|S&P|Aktie|Börse/, /Immobilienpreis|vdp|Eigentumswohnungen/i, /Baugenehmigung|Wohnungsbau|Baupreis/i, /miet/i, /steuer|AfA/i];
+const strang = x => STRANG.filter(r => r.test(x.titel));
+// Frühere und spätere Meldungen zum selben Thema oder Ort, neueste zuerst, mit der Meldung selbst
+export function newsVerlauf(x, l) {
+  const s = strang(x), O = (x.orte || []).length <= 2 ? x.orte || [] : [], d = y => String(y.datum);
+  const v = l.filter(y => y !== x && (s.some(r => r.test(y.titel)) || O.some(o => y.orte?.includes(o)))).sort((a, b) => d(b).localeCompare(d(a)));
+  return [...v.filter(y => d(y) > d(x)).slice(-3), x, ...v.filter(y => d(y) <= d(x)).slice(0, 5)];
+}
+const ZUM_CHART = [[/Bauzins/i, 'Bauzins 10 Jahre'], [/EZB|Einlagensatz/, 'EZB Einlagensatz'], [/Bundesanleihe/i, 'Bundesanleihe 10 Jahre'], [/Pfandbrief/i, 'Pfandbriefe 10 Jahre'], [/Inflation/i, 'Inflation Deutschland (HVPI)'], [/DAX/, 'DAX (ETF)'], [/S&P/, 'S&P 500 (ETF)'], [/Immobilienpreis|vdp|Eigentumswohnungen/i, 'Eigentumswohnungen Deutschland (vdp)'], [/Baupreis/i, 'Baupreisindex Neubau Wohngebäude']];
+export const newsReihe = (x, R) => { const k = ZUM_CHART.find(([r]) => r.test(x.titel)); return k && (R || []).find(r => r.name === k[1]) };
+
 // ---------- Makrodaten je Ort ----------
 // Lange Einheiten wie „% der Bevölkerung unter 65“ stehen als Bezug unter der Zahl, nicht dahinter
 const kurzE = e => /^%/.test(e) ? '%' : /^Euro/.test(e) ? '€' : /^Meter/.test(e) ? 'm' : /^(Einwohner|Personen|Wohnungen)$|^je /.test(e) ? '' : e;

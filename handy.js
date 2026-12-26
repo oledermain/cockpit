@@ -3,7 +3,7 @@
 import { kurvenfeld, funken } from './kurve.js';
 import { stadt, motiv, thema, wolke } from './bild.js';
 import { karte } from './landkarte.js';
-import { rf, kurzWerte, einheitText, zeitpunkt, seitJahr, gruppenChart, reihenChart, einh, mText, makroGruppen, makroChart, ortsKennzahlen } from './reihen.js';
+import { rf, kurzWerte, einheitText, zeitpunkt, seitJahr, gruppenChart, reihenChart, einh, mText, makroGruppen, makroChart, ortsKennzahlen, newsFolge, newsVerlauf, newsReihe } from './reihen.js';
 import { ARTEN, STAND, FRAGEN, vorwahl, entwurf } from './anfrage.js';
 const $ = (s, w = document) => w.querySelector(s), $$ = (s, w = document) => [...w.querySelectorAll(s)];
 class Roh { constructor(s) { this.s = s } }
@@ -99,7 +99,7 @@ const ringe = () => $$('[data-ring]').forEach(e => { const v = +e.dataset.ring; 
 // ---------- Einstieg ----------
 const start = {
   start() {
-    const m = D.markt, T = D.todos || [], f = D.folio, wert = f ? f.produkte.reduce((a, x) => a + Math.max(0, x.wertjetzt || 0), 0) : null, z = (D.bauzinsen || []).find(z => z.jahre === 10 && z.ltv === 80), i = inserate()[0], N = neuigkeiten(), a = T.find(a => a.faellig) || T[0];
+    const m = D.markt, T = D.todos || [], f = D.folio, wert = f ? f.produkte.reduce((a, x) => a + Math.max(0, x.wertjetzt || 0), 0) : null, z = (D.bauzinsen || []).find(z => z.jahre === 10 && z.ltv === 80), i = inserate()[0], N = newsFolge(neuigkeiten()).top, a = T.find(a => a.faellig) || T[0];
     return html`<div class="module">${modul('#immo', 'haus', 'Immobilien', m ? `${n(m.gesamt)} Inserate, ${n(m.je.ziel || 0)} am Ziel` : 'Inserate und Märkte')}${modul('#folio', 'folio', 'Portfolio', wert ? eur(wert) : 'Alle Anlagen')}${modul('#todos', 'check', 'To-dos', T.length ? `${n(T.length)} offen` : 'Alles erledigt')}${modul('#insights', 'steigt', 'Market Insights', z ? `Bauzins ${n(z.wert, 2)} %` : 'Charts und News')}</div>
       ${i?.rang != null || N.length || a ? html`<h2>Im Blick</h2><div class="feld zlf">${i?.rang != null && zeile(`#immo/i/${i.nr}`, 'stern', `Beste Note: ${wo(i)}`, `${n(i.flaeche)} m², ${nahText(i)}`, eur(i.preis))}${a && zeile('#todos', aIcon(a), a.titel, a.faellig ? `${a.bereich} · ${dat(a.faellig)}` : a.bereich, '')}${N[0] && zeile(`#insights/n/${N[0].nr}`, 'news', N[0].titel, `${N[0].quelle} · ${dat(N[0].datum)}`, '')}</div>` : ''}
       <div class="knoepfe"><button data-ak>${ic('neu')}Aktualisieren</button><button data-ab>${ic('aus')}Abmelden</button></div><a class="klein mittig" href="#start/symbol">Symbol auf dem Startbildschirm erneuern</a>`;
@@ -188,7 +188,7 @@ const immo = {
       ${w?.treiber?.length ? html`<h2>Was für den Ort spricht</h2><ul class="feld gruende plus">${w.treiber.map(t => html`<li>${t}</li>`)}</ul>` : ''}${w?.risiken?.length ? html`<h2>Risiken</h2><ul class="feld gruende minus">${w.risiken.map(t => html`<li>${t}</li>`)}</ul>` : ''}
       ${v.length ? html`<h2>Verlauf der Inserate</h2><div class="feld" data-kv="ort"></div>` : teil ? '' : html`<p class="leise klein">Der Verlauf der Inserate erscheint, sobald eine zweite Messung vorliegt.</p>`}
       ${T.length ? html`<h2>Stadtteile</h2><div class="feld zlf">${T.map(({ t, x, w }) => zeile(`#immo/o/${encodeURIComponent(`${ort}|${t}`)}`, 'ort', t, `${n(x.length)} ${x.length === 1 ? 'Inserat' : 'Inserate'}${w?.lage_score != null ? `, Lage ${n(w.lage_score)}` : ''}`, x.length ? eur(mitte(x.map(i => i.preis / i.flaeche))) : '', x.length ? 'je m²' : ''))}</div>` : ''}
-      ${neuigkeiten().some(x => x.orte?.includes(ort)) ? html`<h2>Meldungen</h2>${neuigkeiten().filter(x => x.orte?.includes(ort)).slice(0, 4).map(meldungKarte)}` : ''}
+      ${neuigkeiten().some(x => x.orte?.includes(ort)) ? html`<h2>Meldungen</h2>${neuigkeiten().filter(x => x.orte?.includes(ort)).slice(0, 4).map(x => meldungKarte(x))}` : ''}
       ${l.length ? html`<h2>Beste Objekte</h2>${l.slice(0, 5).map(objekt)}${l.length > 5 && !teil ? html`<button data-ol="${ort}">Alle ${n(l.length)} Inserate</button>` : l.slice(5, 40).map(objekt)}` : ''}
       ${w?.quellen?.length ? html`<h2>Quellen</h2><div class="feld text klein">${w.quellen.map(q => html`<p>${link(q.url) ? html`<a href="${q.url}" target="_blank" rel="noopener noreferrer">${q.name || q.url}</a>` : q.name}</p>`)}</div>` : ''}`];
   },
@@ -288,28 +288,32 @@ const todos = {
 };
 
 // ---------- Market Insights ----------
-const NF = { t: '' }, GF = { g: '' }, GW = {};
+const NF = { t: '', mehr: 6 }, GF = { g: '' }, GW = {};
 let NE = [], neFuer = null;
 const neuigkeiten = () => { if (neFuer !== D) { neFuer = D; NE = (D.news || []).map((x, nr) => ({ ...x, nr, thema: thema(x.thema) })) } return NE };
-const meldungKarte = x => html`<a class="meld" href="#insights/n/${x.nr}"><div class="mb">${new Roh(motiv(x.thema, x.titel))}</div><div><small>${x.thema} · ${dat(x.datum)}</small><b>${x.titel}</b></div></a>`;
-const meldungGross = x => html`<a class="meld gross_" href="#insights/n/${x.nr}"><div class="mb">${new Roh(motiv(x.thema, x.titel))}<em>${x.thema}</em></div><div><small>${x.quelle} · ${dat(x.datum)}</small><b>${x.titel}</b><p>${x.zusammenfassung}</p></div></a>`;
+const platz = nr => nr ? html`<i class="platz">${nr}</i>` : '';
+const meldungKarte = (x, nr) => html`<a class="meld" href="#insights/n/${x.nr}"><div class="mb">${platz(nr)}${new Roh(motiv(x.thema, x.titel))}</div><div><small>${x.thema} · ${dat(x.datum)}</small><b>${x.titel}</b></div></a>`;
+const meldungGross = (x, nr) => html`<a class="meld gross_" href="#insights/n/${x.nr}"><div class="mb">${platz(nr)}${new Roh(motiv(x.thema, x.titel))}<em>${x.thema}</em></div><div><small>${x.quelle} · ${dat(x.datum)}</small><b>${x.titel}</b><p>${x.zusammenfassung}</p></div></a>`;
+const wichtigste = l => l.map((x, i) => i ? meldungKarte(x, i + 1) : meldungGross(x, 1));
 const LANG = [['3M', 92], ['1J', 366], ['5J', 1827], ['Max', 1e6]];
 const insights = {
   start() {
     const R = (D.reihen || []).map((r, i) => ({ ...r, i })), G = [...new Set(R.map(r => r.gruppe))], g = G.includes(GF.g) ? GF.g : G[0], l = R.filter(r => r.gruppe === g), z = (D.bauzinsen || []).filter(z => z.ltv === 80), N = neuigkeiten(), farbe = r => FARBEN[Math.max(0, l.findIndex(x => x.i === r.i)) % 8];
     if (l.length) FELD.markt = { ...gruppenChart(g, l, farbe), H: 240, zeiten: LANG, wahl: GW[g] ??= { zeit: '5J' } };
     chipsNach((_, w) => GF.g = w); nach(() => $$('[data-rf]').forEach(e => { const r = R[+e.dataset.rf]; e.innerHTML = funken(kurzWerte(r, 60), farbe(r), 90, 30) }));
-    return html`${N.length ? html`<div class="reihe"><h2>News</h2><a class="knopf kl" href="#insights/news">Alle ${n(N.length)}</a></div>${meldungGross([...N.slice(0, 12)].sort((a, b) => (b.gewicht || 0) - (a.gewicht || 0))[0])}` : ''}
+    return html`${N.length ? html`<div class="reihe"><h2>Top 3 News</h2><a class="knopf kl" href="#insights/news">Alle ${n(N.length)}</a></div>${wichtigste(newsFolge(N).top)}` : ''}
       ${G.length ? html`<h2>Charts</h2>${G.length > 1 ? chips('g', G.map(g => [g, g]), g) : ''}<div class="feld" data-kv="markt"></div><div class="feld zlf">${l.map(r => { const s = seitJahr(r); return html`<a class="ortk" href="#insights/r/${r.i}"><div><b>${r.kurz}</b><small>${s ? `1 Jahr: ${s.text}` : zeitpunkt(r)(r.tage.at(-1))}</small></div><div class="fu" data-rf="${r.i}"></div><div class="rechts num"><b>${rf(r)(r.werte.at(-1))}</b></div>${ic('rechts')}</a>` })}</div>` : ''}
       ${z.length ? html`<h2>Bauzinsen heute</h2><div class="zinsen">${z.map(z => html`<a href="#insights/z"><small>${z.jahre} Jahre</small><b class="num">${n(z.wert, 2)} %</b></a>`)}</div><p class="leise klein">Effektivzins bei 80 % Beleihung, Stand ${dat(z[0].datum)}. Antippen zeigt andere Beleihungen.</p>` : ''}`;
   },
   news() {
-    const N = neuigkeiten(), T = [...new Set(N.map(x => x.thema))], l = N.filter(x => !NF.t || x.thema === NF.t); chipsNach((_, v) => NF.t = v);
-    return ['News', html`${T.length > 1 ? chips('t', [['', 'Alle'], ...T.map(t => [t, t])], T.includes(NF.t) ? NF.t : '') : ''}${l.slice(0, 1).map(meldungGross)}${l.slice(1).map(meldungKarte)}${l.length ? '' : html`<p class="leise">Noch keine Meldungen.</p>`}`];
+    const N = neuigkeiten(), T = [...new Set(N.map(x => x.thema))], l = N.filter(x => !NF.t || x.thema === NF.t), { top, rest } = newsFolge(l); chipsNach((_, v) => { NF.t = v; NF.mehr = 6 }); nach(() => { const m = $('[data-mehr]'); if (m) m.onclick = () => { NF.mehr += 6; zeig(1) } });
+    return ['News', html`${T.length > 1 ? chips('t', [['', 'Alle'], ...T.map(t => [t, t])], T.includes(NF.t) ? NF.t : '') : ''}${top.length ? html`<h2>Das Wichtigste</h2>${wichtigste(top)}` : ''}${rest.length ? html`<h2>Weitere Meldungen</h2>${rest.slice(0, NF.mehr).map(x => meldungKarte(x))}${rest.length > NF.mehr ? html`<button data-mehr>Weitere ${n(Math.min(6, rest.length - NF.mehr))} anzeigen</button>` : ''}` : ''}${l.length ? '' : html`<p class="leise">Noch keine Meldungen.</p>`}`];
   },
   n(nr) {
-    const x = neuigkeiten()[+nr]; if (!x) return null; const O = (x.orte || []).filter(o => D.markt?.orte.some(m => m.ort === o));
-    return [x.thema, html`<div class="mb hoch">${new Roh(motiv(x.thema, x.titel))}</div><p class="leise klein">${x.quelle} · ${dat(x.datum)}</p><b class="mittel">${x.titel}</b><div class="feld text">${String(x.zusammenfassung || '').split(/\n+/).map(t => html`<p>${t}</p>`)}</div>${x.bedeutung && html`<h2>Was das für dich heißt</h2><div class="feld text akzent"><p>${x.bedeutung}</p></div>`}${extern(x.url, `Originalquelle: ${x.quelle}`, 'knopf haupt')}${O.length ? html`<h2>Betroffene Orte</h2><div class="chips um">${O.map(o => html`<a class="knopf kl" href="#immo/o/${encodeURIComponent(o)}">${o}</a>`)}</div>` : ''}`];
+    const N = neuigkeiten(), x = N[+nr]; if (!x) return null; const F = newsFolge(N), A = [...F.top, ...F.rest], i = A.indexOf(x), V = newsVerlauf(x, N), r = newsReihe(x, D.reihen); if (r) FELD.news = { ...reihenChart(r, FARBEN[0]), H: 210, zeiten: LANG, wahl: { zeit: '5J' } };
+    nach(() => $$('[data-nw]').forEach(b => b.onclick = e => { e.preventDefault(); history.replaceState(history.state, '', b.getAttribute('href')); zeig() }));
+    const O = (x.orte || []).filter(o => D.markt?.orte.some(m => m.ort === o));
+    return [x.thema, html`<div class="mb hoch">${new Roh(motiv(x.thema, x.titel))}</div><p class="leise klein">${x.quelle} · ${dat(x.datum)}</p><b class="mittel">${x.titel}</b><div class="feld text">${String(x.zusammenfassung || '').split(/\n+/).map(t => html`<p>${t}</p>`)}</div>${x.bedeutung && html`<h2>Was das für dich heißt</h2><div class="feld text akzent"><p>${x.bedeutung}</p></div>`}${extern(x.url, `Originalquelle: ${x.quelle}`, 'knopf haupt')}${O.length ? html`<h2>Betroffene Orte</h2><div class="chips um">${O.map(o => html`<a class="knopf kl" href="#immo/o/${encodeURIComponent(o)}">${o}</a>`)}</div>` : ''}${V.length > 1 || r ? html`<h2>So hat es sich entwickelt</h2>` : ''}${r ? html`<div class="feld" data-kv="news"></div><p class="leise klein">${r.name}. Quelle: ${r.quelle}. ${einheitText(r) ? einheitText(r) + '. ' : ''}Die Werte können von denen in der Meldung abweichen.</p>` : ''}${V.length > 1 ? html`<div class="nverl">${V.map(y => y === x ? html`<div class="an"><small>${dat(y.datum)}</small><b>${y.titel}</b></div>` : html`<a data-nw href="#insights/n/${y.nr}"><small>${dat(y.datum)}</small><b>${y.titel}</b></a>`)}</div>` : ''}<div class="zwei">${A[i - 1] ? html`<a class="knopf" data-nw href="#insights/n/${A[i - 1].nr}">Vorige</a>` : html`<span></span>`}${A[i + 1] ? html`<a class="knopf" data-nw href="#insights/n/${A[i + 1].nr}">Nächste${ic('rechts')}</a>` : ''}</div>`];
   },
   r(nr) {
     const r = D.reihen?.[+nr]; if (!r) return null; const f = rf(r), s = seitJahr(r);
