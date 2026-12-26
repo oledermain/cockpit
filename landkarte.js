@@ -24,6 +24,8 @@ export function blasen(objekte, k) {
   }
   return [...B, ...aus];
 }
+// Ring um die Blase: Anteile der Stufen, die besten zuerst
+const ringVon = l => { const z = new Map(); [...l].sort((a, b) => (a.stufe ?? 9) - (b.stufe ?? 9)).forEach(o => z.set(o.farbe, (z.get(o.farbe) || 0) + 1)); let w = 0; return `conic-gradient(${[...z].map(([f, n]) => { const von = w; w += 360 * n / l.length; return `${f} ${von}deg ${w}deg` }).join(',')})` };
 const durchmesser = n => Math.min(66, 32 + 6 * Math.log2(n));
 
 // blick: eigener Ausschnitt für kleine Karten. flaechen: Stadtteile {name, polygon (MultiPolygon, Länge und Breite), farbe}. fest: Karte mitten in einer Seite, Wischen scrollt weiter die Seite
@@ -67,8 +69,8 @@ export async function karte(el, { objekte = [], auf: oeffne, region = [], farbig
     blasenK = sicht.k; const alt = document.activeElement?.dataset?.n; B = blasen(objekte, sicht.k); ebene.textContent = '';
     B.forEach(b => {
       const n = b.l.length, o = b.l[0], e = b.e = document.createElement('button'), d = durchmesser(n); e.type = 'button'; b.o = o;
-      if (n > 1) { const orte = [...new Set(b.l.map(x => x.ort))]; b.name = b.punkte > 1 ? orte.length > 2 ? `${orte[0]} und Umgebung` : orte.join(' und ') : o.stadtteil && o.stadtteil !== o.ort ? `${o.ort}, ${o.stadtteil}` : o.ort; e.className = 'blase'; e.textContent = n; e.style.width = e.style.height = d + 'px'; e.setAttribute('aria-label', `${b.name}: ${n} Inserate`); e.dataset.tip = JSON.stringify([b.name, [['Inserate', String(n)]]]) }
-      else { e.className = `kschild ${o.art}`; setze(e, html`<i></i>${o.schild}`); if (o.art === 'teil') { e.style.background = o.farbe; e.style.color = o.score >= 85 ? '#1a1024' : '#fff' } else if (o.art !== 'projekt') e.firstChild.style.background = o.farbe; e.setAttribute('aria-label', o.art === 'teil' ? `${o.name}, Lage ${o.schild}` : `${o.ort}: ${o.name}`); const t = tipp(o); if (t) e.dataset.tip = t }
+      if (n > 1) { const orte = [...new Set(b.l.map(x => x.ort))]; b.name = b.punkte > 1 ? orte.length > 2 ? `${orte[0]} und Umgebung` : orte.join(' und ') : o.stadtteil && o.stadtteil !== o.ort ? `${o.ort}, ${o.stadtteil}` : o.ort; e.className = 'blase'; setze(e, html`<b>${n}</b>`); e.style.background = ringVon(b.l); e.style.width = e.style.height = d + 'px'; e.setAttribute('aria-label', `${b.name}: ${n} Inserate`); e.dataset.tip = JSON.stringify([b.name, [['Inserate', String(n)]]]) }
+      else { e.className = `kschild ${o.art}`; if (o.art === 'inserat') { e.style.background = o.farbe; e.style.zIndex = 2 } else setze(e, html`<i></i>${o.schild}`); if (o.art === 'teil') { e.style.background = o.farbe; e.style.color = o.score >= 85 ? '#1a1024' : '#fff' } e.setAttribute('aria-label', o.art === 'teil' ? `${o.name}, Lage ${o.schild}` : `${o.ort}: ${o.name}`); const t = tipp(o); if (t) e.dataset.tip = t }
       e.dataset.n = o.art + o.id;
       e.onclick = ev => { ev.stopPropagation(); if (zieht) return; const tp = $('#tipp'); if (tp) tp.hidden = true;
         if (b.punkte > 1 && sicht.k < 2 ** 15) { const [a, c, f, g] = b.rand, alt = sicht.k; zu([a, c, f, g], 90, 2 ** 15); if (sicht.k < alt * 1.5) { sicht.k = alt * 2; const r = gr(); sicht.x = r.width / 2 - (a + f) / 2 * sicht.k; sicht.y = r.height / 2 - (c + g) / 2 * sicht.k } return male() }
