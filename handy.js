@@ -341,7 +341,7 @@ function zeig(bleib) {
   M.className = r === 'start' && !d ? 'einstieg' : '';
   setze(M, d && !flach ? html`<div class="kopf unter"><button data-zur aria-label="Zurück">${ic('zurueck')}</button><h1>${d[0]}</h1></div>${d[1]}` : html`${r === 'start' ? new Roh(stadt(560, 400, .5)) : ''}<div class="kopf"><h1>${SEITEN[r][3] || SEITEN[r][0]}</h1><p class="leise klein">Stand ${dat(D.stand)}, ${D.stand.slice(11, 16)} Uhr</p></div>${reiter}${D.hinweis && r === 'start' && html`<p class="hinweis">${D.hinweis}</p>`}${d ? d[1] : S.start()}`);
   farben();
-  $$('[data-kv]').forEach(e => kurvenfeld(e, { ...FELD[e.dataset.kv], wahl: WAHL[e.dataset.kv + hier] ??= {} }));
+  $$('[data-kv]').forEach(e => kurvenfeld(e, { ...FELD[e.dataset.kv], wahl: FELD[e.dataset.kv]?.wahl || (WAHL[e.dataset.kv + hier] ??= {}) }));
   danach.forEach(f => f());
   const an = $('.reiter .an'); if (an) an.parentElement.scrollLeft = an.offsetLeft - (an.parentElement.clientWidth - an.offsetWidth) / 2;
   const z = $('[data-zur]'); if (z) z.onclick = zur; const ol = $('[data-ol]'); if (ol) ol.onclick = () => zuListe({ ort: ol.dataset.ol });

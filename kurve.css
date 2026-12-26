@@ -1,5 +1,5 @@
 /* Charts, gleich im Programm und am Handy */
-.kv{display:grid;gap:10px;min-width:0}
+.kv{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
 .kv-kopf{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
 .kv-stand{flex:1 1 250px;min-width:0}.kv-stand b{display:block;font-size:26px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
 .kv-stand b{white-space:nowrap}.kv-stand span{display:block;color:var(--tx2);font-size:13px;line-height:20px;height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kv-stand i{font-style:normal;white-space:nowrap}
