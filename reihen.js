@@ -77,3 +77,21 @@ export function ortsKennzahlen(wissen) {
   for (const k of new Set(alle.map(m => m.k))) { const m = alle.find(m => m.k === k), g = new Set(alle.filter(x => x.k === k).map(x => x.einheit)).size > 1; K.push({ k, l: k, f: einh(m), auf: /Fahrzeit|Leerstand|Arbeitslos|SGB|niedrigem|Entfernung|leer$/.test(k) ? 1 : -1, g: makroGruppen([m])[0][0], h: g ? 'Die Länder rechnen mit verschiedenen Vergleichsjahren. Kleine Unterschiede zwischen den Orten sagen deshalb wenig.' : [bezug(m.einheit || ''), m.hinweis, m.quelle && `Quelle: ${m.quelle}`].filter(Boolean).map(t => t[0].toUpperCase() + t.slice(1)).join('. '), w: W.map(w => [w.ort, w.makro?.find(m => m.k === k)?.werte.at(-1)]) }) }
   return K.map(k => ({ ...k, w: k.w.filter(([, v]) => v != null).sort((a, b) => (a[1] - b[1]) * (k.auf || -1)) })).filter(k => k.w.length > 1);
 }
+
+// ---------- Stadtkarte ----------
+// Lage der Stadtteile in vier Stufen einer Farbe, für alle Städte gleich
+export const LAGE = [[85, 'Lage ab 85', '#dcc0ff'], [75, '75 bis 84', '#a866ff'], [65, '65 bis 74', '#6d2fc4'], [0, 'unter 65', '#6b6a76']];
+export const lageFarbe = v => v == null ? '#3a3a42' : LAGE.find(([ab]) => v >= ab)[2];
+const med = l => { const s = l.filter(x => x != null).sort((a, b) => a - b); return s[s.length >> 1] };
+// Gebiete einer Stadt: Umrisse aus der Recherche, sonst die Mitte der Inserate je Stadtteil. inserate: [{ort, stadtteil, lat, lon}]
+export function stadtGebiete(ort, wissen, inserate) {
+  const W = wissen || {}, l = inserate.filter(i => i.ort === ort), zahl = t => l.filter(i => i.stadtteil === t).length, G = W[ort]?.gebiete || [];
+  const alle = G.length ? G.map(g => ({ ...g, score: g.lage_score ?? W[`${ort}|${g.name}`]?.lage_score ?? null, zahl: zahl(g.name) }))
+    : [...new Set([...l.map(i => i.stadtteil), ...Object.values(W).filter(w => w.ort === ort).map(w => w.stadtteil)])].filter(t => t && t !== ort).map(t => { const x = l.filter(i => i.stadtteil === t && i.lat); return { name: t, score: W[`${ort}|${t}`]?.lage_score ?? null, kurz: W[`${ort}|${t}`]?.kurz, zahl: zahl(t), lat: med(x.map(i => i.lat)), lon: med(x.map(i => i.lon)) } });
+  alle.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.zahl - a.zahl || a.name.localeCompare(b.name, 'de')); alle.forEach(g => g.farbe = lageFarbe(g.score));
+  const flaechen = alle.filter(g => g.polygon), punkte = alle.filter(g => !g.polygon && g.lat).map((g, i) => ({ ...g, id: i, ort, art: 'teil', schild: g.score ?? '–' })), noten = alle.filter(g => g.score != null).map(g => g.score);
+  const ecken = flaechen.flatMap(g => g.polygon.flat(typeof g.polygon[0][0][0] === 'number' ? 1 : 2)).map(([lo, la]) => [la, lo]);
+  return { alle, flaechen, punkte, region: [...ecken, ...punkte.map(p => [p.lat, p.lon])], gleich: noten.length > 2 && new Set(noten).size === 1 };
+}
+// Der eigene Ort zwischen den Orten mit den meisten Inseraten. k: Kennzahl mit w [[Ort, Wert]], orte: [[Ort, Inserate]]
+export const umfeld = (k, ort, orte, zahl = 8) => { const g = new Set([ort, ...[...orte].sort((a, b) => b[1] - a[1]).map(o => o[0]).filter(o => k.w.some(([x]) => x === o))].slice(0, zahl + (ort ? 0 : 1))); return k.w.filter(([o]) => g.has(o)) };

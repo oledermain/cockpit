@@ -19,24 +19,22 @@ export function stadt(B = 1600, H = 700, fein = 1) {
     <rect width="${B}" height="${H}" fill="url(#gl)"/>${reihe(H * .8, H * .33, 46 * fein, 38)}${reihe(H * .6, H * .21, 52 * fein, 22, 1)}${reihe(H * .34, H * .11, 64 * fein, 8, 1)}<rect width="${B}" height="${H}" fill="url(#bod)"/></svg>`;
 }
 
-// Bild zu einer Meldung, je Thema ein Motiv. Dieselbe Meldung sieht immer gleich aus.
-export const THEMEN = { Zinsen: '#9a55ff', Wirtschaft: '#338ced', Aktien: '#00a888', Immobilienmarkt: '#e24d8b', Stadtentwicklung: '#e76624', 'Bevölkerung': '#d28e05', 'Recht und Steuern': '#8b8a94' };
-export const thema = t => THEMEN[t] ? t : /steuer|recht|gesetz/i.test(t || '') ? 'Recht und Steuern' : /zins|ezb|finanz/i.test(t || '') ? 'Zinsen' : /bau|stadt/i.test(t || '') ? 'Stadtentwicklung' : /immo|miet|markt/i.test(t || '') ? 'Immobilienmarkt' : 'Wirtschaft';
-let zaehler = 0;
-export function motiv(t, saat = '') {
-  t = thema(t); const c = THEMEN[t], z = wuerfel([...String(saat)].reduce((a, x) => (a * 31 + x.charCodeAt(0)) % 2147483646, 7) + 1), id = 'mo' + zaehler++;
-  for (let i = 0; i < 4; i++) z(0, 1);
-  const weg = (n, a, b, auf) => { let y = z(a, b), d = `M-5 ${r0(y)}`; for (let i = 1; i <= n; i++) { y = Math.max(20, Math.min(150, y + z(-26, 26) - auf)); d += `L${r0(i * 410 / n - 5)} ${r0(y)}` } return d };
-  const M = {
-    Zinsen: () => { let d = 'M-5 140', y = 140; for (let x = 40; x < 410; x += z(38, 66)) { d += `H${r0(x)}`; y = Math.max(34, Math.min(146, y + (z(0, 1) > .35 ? -1 : 1) * z(12, 30))); d += `V${r0(y)}` } d += 'H410'; return `<path d="${d}V190H-5Z" fill="${c}" opacity=".28"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" opacity=".9"/><text x="336" y="66" font-size="64" font-weight="700" fill="#fff" opacity=".2">%</text>` },
-    Aktien: () => { const d = weg(16, 90, 140, 4); return `<path d="${d}V190H-5Z" fill="${c}" opacity=".3"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" opacity=".9"/>` },
-    Wirtschaft: () => { let b = ''; for (let i = 0; i < 11; i++) { const h = z(24, 120); b += `<rect x="${12 + i * 36}" y="${r0(180 - h)}" width="22" height="${r0(h)}" rx="4" fill="${i % 3 ? c : '#fff'}" opacity="${i % 3 ? .6 : .85}"/>` } return b },
-    Immobilienmarkt: () => { let b = ''; for (let x = 6; x < 400;) { const w = z(40, 74), h = z(38, 96); b += `<path d="M${r0(x)} 180V${r0(180 - h)}l${r0(w / 2)} -26l${r0(w / 2)} 26V180Z" fill="${z(0, 1) > .5 ? c : '#fff'}" opacity="${z(.3, .75).toFixed(2)}"/>`; x += w + 6 } return b },
-    Stadtentwicklung: () => { let b = ''; for (let x = 4; x < 400;) { const w = z(26, 54), h = z(34, 118); b += `<rect x="${r0(x)}" y="${r0(180 - h)}" width="${r0(w)}" height="${r0(h)}" fill="${c}" opacity="${z(.35, .8).toFixed(2)}"/>`; x += w + 4 } const k = r0(z(90, 250)); return `${b}<path d="M${k} 180V28M${k - 34} 40H${k + 110}M${k} 28l-34 12M${k} 28l110 12M${k + 88} 40v34" stroke="#fff" stroke-width="3" fill="none" opacity=".9"/>` },
-    'Bevölkerung': () => { let b = ''; for (let i = 0; i < 26; i++) { const x = r0(z(10, 390)), y = r0(z(40, 160)), g = z(6, 13), f = z(0, 1) > .7 ? '#fff' : c; b += `<g fill="${f}" opacity="${z(.4, .95).toFixed(2)}"><circle cx="${x}" cy="${y}" r="${r0(g * .62)}"/><path d="M${r0(x - g)} ${r0(y + g * 2.1)}a${r0(g)} ${r0(g * 1.2)} 0 0 1 ${r0(2 * g)} 0z"/></g>` } return b },
-    'Recht und Steuern': () => { let b = ''; for (let i = 0; i < 5; i++) { const x = r0(20 + i * 76 + z(-8, 8)), y = r0(z(24, 70)); b += `<g opacity="${z(.45, .9).toFixed(2)}"><rect x="${x}" y="${y}" width="62" height="150" rx="6" fill="${i % 2 ? c : '#fff'}"/><path d="M${x + 11} ${y + 22}h40M${x + 11} ${y + 38}h40M${x + 11} ${y + 54}h26" stroke="#1b1b1f" stroke-width="4" opacity=".55"/></g>` } return b },
-  }[t];
-  return `<svg class="motiv" viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".75"/><stop offset="1" stop-color="#17121f"/></linearGradient></defs><rect width="400" height="180" fill="#17121f"/><rect width="400" height="180" fill="url(#${id})"/>${M()}</svg>`;
+// Themen der Meldungen mit Farbe und Zeichen
+const ZEICHEN = { Zinsen: 'M6 18L18 6M8 9a2 2 0 100-4 2 2 0 000 4zM16 19a2 2 0 100-4 2 2 0 000 4z', Wirtschaft: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', Aktien: 'M3 17l6-6 4 4 8-9M15 6h6v6', Immobilienmarkt: 'M3 11l9-8 9 8M5 9.500V21h14V9.500M10 21v-6h4v6', Stadtentwicklung: 'M3 21h18M5 21V10h6v11M13 21V4h6v17M8 13v.01M8 17v.01M16 8v.01M16 12v.01M16 16v.01', 'Bevölkerung': 'M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.500a3.500 3.500 0 010 6.500M18 14.500c2.200.8 3.500 2.700 3.500 5.500', 'Recht und Steuern': 'M12 3v18M7 21h10M4 7h16M4 7l-2.500 7h5zM20 7l-2.500 7h5z' };
+export const THEMEN = Object.keys(ZEICHEN);
+export const thema = t => ZEICHEN[t] ? t : /steuer|recht|gesetz/i.test(t || '') ? 'Recht und Steuern' : /zins|ezb|finanz/i.test(t || '') ? 'Zinsen' : /bau|stadt/i.test(t || '') ? 'Stadtentwicklung' : /immo|miet|markt/i.test(t || '') ? 'Immobilienmarkt' : 'Wirtschaft';
+export const themaBild = t => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ZEICHEN[thema(t)]}"/></svg>`;
+
+// Säulen: klassen [[Beschriftung, Anzahl, Hinweis]], hell: Nummer der hervorgehobenen Säule
+export function saeulen(klassen, { W = 640, H = 220, hell = -1, name = '' }) {
+  const hoch = Math.max(...klassen.map(k => k[1]), 1), b = W / klassen.length, un = 26, jede = Math.ceil(46 / b);
+  return `<svg class="saeulen" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}">${klassen.map(([l, v, tip], i) => { const h = v ? Math.max(3, v / hoch * (H - un - 22)) : 0, x = i * b + 2, w = b - 4, y = H - un - h, r = Math.min(5, h); return `<g${tip ? ` data-tip="${esc(tip)}"` : ''}><rect class="fang" x="${(i * b).toFixed(1)}" y="0" width="${b.toFixed(1)}" height="${H - un}"/>${h ? `<path class="${i === hell ? 'hell' : ''}" d="M${x.toFixed(1)} ${H - un}v${(r - h).toFixed(1)}q0 ${-r} ${r} ${-r}h${(w - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}v${(h - r).toFixed(1)}z"/><text class="wt" x="${(x + w / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle">${v}</text>` : ''}</g>${i % jede ? '' : `<text x="${(i * b + b / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle">${esc(l)}</text>`}` }).join('')}<line x1="0" x2="${W}" y1="${H - un}" y2="${H - un}"/></svg>`;
+}
+// Wo ein Wert zwischen allen Orten liegt: Strecke vom kleinsten zum größten Wert, Strich beim mittleren Ort, Punkt beim eigenen
+export function einordnung(v, alle, W = 150) {
+  const s = alle.filter(x => x != null).sort((a, b) => a - b); if (s.length < 5 || s[0] === s.at(-1)) return '';
+  const x = w => (6 + (w - s[0]) / (s.at(-1) - s[0]) * (W - 12)).toFixed(1);
+  return `<svg class="einord" viewBox="0 0 ${W} 14" aria-hidden="true"><line x1="6" x2="${W - 6}" y1="7" y2="7"/><line class="mi" x1="${x(s[s.length >> 1])}" x2="${x(s[s.length >> 1])}" y1="2" y2="12"/><circle cx="${x(v)}" cy="7" r="5"/></svg>`;
 }
 
 // Punktwolke: punkte [{x, y, g (Größe), name, k (Schlüssel), farbe}]. Beschriftet wird nur, wo Platz ist.
