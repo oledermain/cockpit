@@ -40,7 +40,7 @@ async function schluessel(passwort, p) {
   const roh = await crypto.subtle.importKey('raw', new TextEncoder().encode(passwort), 'PBKDF2', false, ['deriveKey']);
   return { salz: p.salz, k: await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(p.salz), iterations: p.iter }, roh, { name: 'AES-GCM', length: 256 }, false, ['decrypt']) };
 }
-const auspacken = d => { if (d.texte) for (const o of Object.values(d.wissen || {})) for (const m of o.makro || []) for (const k of ['quelle', 'url', 'hinweis']) if (typeof m[k] === 'number') m[k] = d.texte[m[k]]; return d };
+const auspacken = d => { if (d.texte) for (const o of Object.values(d.wissen || {})) for (const m of o.makro || []) for (const k of ['quelle', 'url', 'hinweis']) if (typeof m[k] === 'number') m[k] = d.texte[m[k]]; if (d.markt?.teile) { const s = d.markt.felder.indexOf('mm'); for (const z of d.markt.inserate) if (z[s]?.t) { for (const [k, j] of Object.entries(z[s].t)) z[s][k] = d.markt.teile[j]; delete z[s].t } } return d };
 async function oeffne(k, p) { try { const b = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(p.iv) }, k.k, bytes(p.daten))); return auspacken(JSON.parse(b[0] === 31 && b[1] === 139 ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(b))) } catch { throw Error('Das Passwort stimmt nicht.') } }
 function meldung(text) { $('#toast')?.remove(); const e = document.createElement('div'); e.id = 'toast'; e.setAttribute('role', 'status'); e.textContent = text; document.body.append(e); setTimeout(() => e.remove(), 3200) }
 
@@ -66,17 +66,23 @@ function anmelden(text, art = 'leise') {
   setze(M, html`<img class="logo" src="logo-192.png" alt=""><h1>Investment</h1>${text && html`<p class="${art}" role="alert">${text}</p>`}<form><label>Passwort<input name="p" type="password" autocomplete="current-password" required></label><button class="haupt">Anmelden</button></form>${LOKAL ? '' : html`<button data-neu>Zugang neu einrichten</button>`}`);
   $('form').onsubmit = async e => {
     e.preventDefault(); const w = e.target.p.value, b = $('button', e.target); b.disabled = true; b.textContent = 'Wird geöffnet …';
-    try { const { t, hinweis } = await hole(), p = JSON.parse(t), k = await schluessel(w, p); D = { ...await oeffne(k, p), hinweis }; MIETE.stadt = D.mietmarkt?.stadt || {}; K = k; M.className = ''; ruhe = Date.now(); vor = []; zeig(); if (wunsch) zuTop() } catch (x) { anmelden(x.message, 'schlecht') }
+    try {
+      let da = null, hinweis; // der zuletzt geladene Stand steht sofort da, der neue folgt im Hintergrund
+      if (!LOKAL && localStorage.paket && !wunsch) try { const p = JSON.parse(localStorage.paket), k = await schluessel(w, p); da = { k, d: await oeffne(k, p), alt: 1 } } catch { }
+      if (!da) { const r = await hole(), p = JSON.parse(r.t), k = await schluessel(w, p); hinweis = r.hinweis; da = { k, d: await oeffne(k, p) } }
+      const k = da.k; D = { ...da.d, hinweis }; MIETE.stadt = D.mietmarkt?.stadt || {}; K = k; M.className = ''; ruhe = Date.now(); vor = []; zeig(); if (wunsch) zuTop(); if (da.alt) aktualisieren(null) } catch (x) { anmelden(x.message, 'schlecht') }
   };
   const z = $('[data-neu]'); if (z) z.onclick = () => { localStorage.clear(); einrichten() };
 }
 async function aktualisieren(knopf) {
-  knopf.disabled = true; knopf.classList.add('dreht'); const alt = D.stand;
+  if (knopf) { knopf.disabled = true; knopf.classList.add('dreht') } const alt = D.stand;
   try {
     const { t, hinweis } = await hole(), p = JSON.parse(t); if (!K) return;
     if (p.salz !== K.salz) return anmelden('Das Passwort wurde am PC geändert. Bitte melde dich neu an.');
-    const neu = await oeffne(K, p); if (!K) return; D = { ...neu, hinweis }; MIETE.stadt = D.mietmarkt?.stadt || {}; zeig(); meldung(hinweis || (D.stand === alt ? 'Schon auf dem neuesten Stand' : `Neuer Stand von ${D.stand.slice(11, 16)} Uhr`));
-  } catch (x) { meldung(x.message); knopf.disabled = false; knopf.classList.remove('dreht') }
+    const neu = await oeffne(K, p); if (!K) return; if (!knopf && neu.stand === alt && !hinweis) return; const auf = /^#immo\/i\/(\d+)/.exec(location.hash), id = auf && inserate()[auf[1]]?.id; D = { ...neu, hinweis }; MIETE.stadt = D.mietmarkt?.stadt || {};
+    if (id != null) { const j = inserate().findIndex(i => i.id === id); history.replaceState(null, '', j < 0 ? '#immo' : location.hash.replace(/\d+/, j)) } // die Reihenfolge kann sich geändert haben, das offene Inserat bleibt
+    zeig(knopf ? 0 : 1); meldung(hinweis || (D.stand === alt ? 'Schon auf dem neuesten Stand' : `Neuer Stand von ${D.stand.slice(11, 16)} Uhr`));
+  } catch (x) { meldung(x.message); if (knopf) { knopf.disabled = false; knopf.classList.remove('dreht') } }
 }
 
 // ---------- Bausteine ----------
