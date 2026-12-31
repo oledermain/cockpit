@@ -14,12 +14,12 @@ export const sicht = { x: 0, y: 0, k: 1, gesetzt: false };
 
 // Portale nennen selten die Adresse. Alle Inserate am selben Punkt sind deshalb eine Blase mit ihrer Anzahl.
 // Beim Herauszoomen gehen Nachbarn in der größten Blase auf, statt sich zu überdecken.
-export function blasen(objekte, k) {
+export function blasen(objekte, k, eng) {
   const orte = new Map(), aus = [];
   for (const o of objekte) { if (o.art !== 'inserat') { aus.push({ x: X(o.lon), y: Y(o.lat), l: [o], punkte: 1 }); continue } const s = `${o.lat.toFixed(4)}/${o.lon.toFixed(4)}`; orte.has(s) ? orte.get(s).l.push(o) : orte.set(s, { x: X(o.lon), y: Y(o.lat), l: [o], punkte: 1 }) }
   const B = [];
   for (const p of [...orte.values()].sort((a, b) => b.l.length - a.l.length)) {
-    const nah = B.find(b => Math.hypot((b.x - p.x) * k, (b.y - p.y) * k) < 26 + durchmesser(b.l.length) / 2);
+    const nah = B.find(b => Math.hypot((b.x - p.x) * k, (b.y - p.y) * k) < (eng ? 30 : 26 + durchmesser(b.l.length) / 2));
     if (nah) { nah.l.push(...p.l); nah.punkte++; nah.rand = [Math.min(nah.rand[0], p.x), Math.min(nah.rand[1], p.y), Math.max(nah.rand[2], p.x), Math.max(nah.rand[3], p.y)] } else B.push({ ...p, l: [...p.l], rand: [p.x, p.y, p.x, p.y] });
   }
   return [...B, ...aus];
@@ -28,10 +28,11 @@ export function blasen(objekte, k) {
 const ringVon = l => { const z = new Map(); [...l].sort((a, b) => (a.stufe ?? 9) - (b.stufe ?? 9)).forEach(o => z.set(o.farbe, (z.get(o.farbe) || 0) + 1)); let w = 0; return `conic-gradient(${[...z].map(([f, n]) => { const von = w; w += 360 * n / l.length; return `${f} ${von}deg ${w}deg` }).join(',')})` };
 const durchmesser = n => Math.min(66, 32 + 6 * Math.log2(n));
 
+// waerme: {wert(o), rgb(wert)} zeichnet aus der Ferne eine Heatmap, von nahem einzelne Inserate.
 // blick: eigener Ausschnitt für kleine Karten. flaechen: Stadtteile {name, polygon (MultiPolygon, Länge und Breite), farbe}. fest: Karte mitten in einer Seite, Wischen scrollt weiter die Seite
-export async function karte(el, { objekte = [], auf: oeffne, region = [], farbig, tipp = () => '', ueber, flaechen = [], blick = sicht, fest }) {
+export async function karte(el, { objekte = [], auf: oeffne, region = [], farbig, tipp = () => '', ueber, flaechen = [], blick = sicht, fest, waerme }) {
   const sicht = blick;
-  setze(el, html`<div class="kacheln ${farbig ? 'farbig' : ''}"></div><svg class="kfl"><g></g></svg><div class="kbl"></div><p class="koffline" hidden>Die Karte lädt nicht. Prüfe deine Internetverbindung.</p>`);
+  setze(el, html`<div class="kacheln ${farbig ? 'farbig' : ''}"></div>${waerme ? html`<canvas class="kwarm" aria-hidden="true"></canvas>` : ''}<svg class="kfl"><g></g></svg><div class="kbl"></div><p class="koffline" hidden>Die Karte lädt nicht. Prüfe deine Internetverbindung.</p>`);
   const boden = $('.kacheln', el), flaeche = $('.kfl g', el), ebene = $('.kbl', el), da = new Map(), gr = () => el.getBoundingClientRect();
   const zu = ([a, b, c, d], rand = 60, hoch = MAX) => { const r = gr(); sicht.k = Math.max(MIN, Math.min(hoch, (r.width - 2 * rand) / Math.max(c - a, 1e-6), (r.height - 2 * rand) / Math.max(d - b, 1e-6))); sicht.x = r.width / 2 - (a + c) / 2 * sicht.k; sicht.y = r.height / 2 - (b + d) / 2 * sicht.k };
   const nah = () => { if (!region.length) return zu(LAND, 16); const a = region.map(p => X(p[1])), b = region.map(p => Y(p[0])), m = fest ? .002 : .02; zu([Math.min(...a) - m, Math.min(...b) - m, Math.max(...a) + m, Math.max(...b) + m], fest ? 12 : 40, fest && !flaechen.length ? 2 ** 11.5 : 2 ** 14) };
@@ -62,19 +63,38 @@ export async function karte(el, { objekte = [], auf: oeffne, region = [], farbig
     raeume(); legen();
   }
 
+  // Heatmap: Deckkraft nach Anzahl im Umkreis, Farbe nach dem dort mittleren Wert. Gerechnet wird in grober Auflösung, das Weichzeichnen übernimmt der Browser
+  const RASTER = 5, RADIUS = 44, NAHK = 2 ** 11.7, tuch = $('.kwarm', el), fern = () => waerme && sicht.k < NAHK;
+  let PW = null, spitze = 1, spitzeK = 0;
+  const kern = d2 => (1 - d2 / RADIUS ** 2) ** 2;
+  function warm() {
+    if (!waerme) return;
+    if (!PW) { const m = new Map(); for (const o of objekte) { const s = `${o.lat.toFixed(3)}/${o.lon.toFixed(3)}`, p = m.get(s) || { x: X(o.lon), y: Y(o.lat), z: 0, w: 0 }; p.z++; p.w += waerme.wert(o); m.set(s, p) } PW = [...m.values()] }
+    const { x, y, k } = sicht, r = gr(), W = Math.ceil(r.width / RASTER), H = Math.ceil(r.height / RASTER), blass = Math.max(.3, Math.min(1, 1 - (Math.log2(k) - 11.2) / 1.6));
+    if (Math.abs(spitzeK / k - 1) > .04) { spitzeK = k; spitze = Math.max(...PW.map(p => PW.reduce((s, q) => { const d = ((p.x - q.x) * k) ** 2 + ((p.y - q.y) * k) ** 2; return d < RADIUS ** 2 ? s + q.z * kern(d) : s }, 0)), 1) }
+    if (tuch.width !== W) tuch.width = W; if (tuch.height !== H) tuch.height = H;
+    const dichte = new Float32Array(W * H), summe = new Float32Array(W * H), R = RADIUS / RASTER;
+    for (const p of PW) { const px = (p.x * k + x) / RASTER, py = (p.y * k + y) / RASTER; if (px < -R || py < -R || px > W + R || py > H + R) continue;
+      for (let b = Math.max(0, Math.ceil(py - R)); b <= Math.min(H - 1, py + R); b++) for (let a = Math.max(0, Math.ceil(px - R)); a <= Math.min(W - 1, px + R); a++) { const d = ((a - px) ** 2 + (b - py) ** 2) * RASTER ** 2; if (d < RADIUS ** 2) { const g = kern(d), i = b * W + a; dichte[i] += g * p.z; summe[i] += g * p.w } } }
+    const c = tuch.getContext('2d'), B_ = c.createImageData(W, H);
+    dichte.forEach((d, i) => { if (!d) return; const f = waerme.rgb(summe[i] / d); B_.data.set([...f, 245 * blass * Math.min(1, 1.6 * d) * Math.min(1, d / spitze) ** .38], 4 * i) });
+    c.putImageData(B_, 0, 0);
+  }
+
   // Blasen und Schilder behalten beim Zoomen ihre Größe, nur ihr Ort wandert mit
   let B = [], blasenK = 0, hell = null, bild = 0, still;
   const stellen = () => B.forEach(b => b.e.style.transform = `translate(${b.x * sicht.k + sicht.x}px,${b.y * sicht.k + sicht.y}px) translate(-50%,-50%)`);
   function buendeln() {
-    blasenK = sicht.k; const alt = document.activeElement?.dataset?.n; B = blasen(objekte, sicht.k); ebene.textContent = '';
+    blasenK = sicht.k; const alt = document.activeElement?.dataset?.n; B = blasen(objekte, sicht.k, fern()); ebene.textContent = '';
     B.forEach(b => {
       const n = b.l.length, o = b.l[0], e = b.e = document.createElement('button'), d = durchmesser(n); e.type = 'button'; b.o = o;
-      if (n > 1) { const orte = [...new Set(b.l.map(x => x.ort))]; b.name = b.punkte > 1 ? orte.length > 2 ? `${orte[0]} und Umgebung` : orte.join(' und ') : o.stadtteil && o.stadtteil !== o.ort ? `${o.ort}, ${o.stadtteil}` : o.ort; e.className = 'blase'; setze(e, html`<b>${n}</b>`); e.style.background = ringVon(b.l); e.style.width = e.style.height = d + 'px'; e.setAttribute('aria-label', `${b.name}: ${n} Inserate`); e.dataset.tip = JSON.stringify([b.name, [['Inserate', String(n)]]]) }
-      else { e.className = `kschild ${o.art}`; if (o.art === 'inserat') { e.style.background = o.farbe; e.style.zIndex = 2 } else setze(e, html`<i></i>${o.schild}`); if (o.art === 'teil') { e.style.background = o.farbe; e.style.color = o.score >= 85 ? '#1a1024' : '#fff' } e.setAttribute('aria-label', o.art === 'teil' ? `${o.name}, Lage ${o.schild}` : `${o.ort}: ${o.name}`); const t = tipp(o); if (t) e.dataset.tip = t }
+      if (n > 1) { const orte = [...new Set(b.l.map(x => x.ort))]; b.name = b.punkte > 1 ? orte.length > 2 ? `${orte[0]} und Umgebung` : orte.join(' und ') : o.stadtteil && o.stadtteil !== o.ort ? `${o.ort}, ${o.stadtteil}` : o.ort; e.className = 'blase'; setze(e, html`<b>${n}</b>`); if (waerme) { const f = `rgb(${waerme.rgb(b.l.reduce((s, x) => s + waerme.wert(x), 0) / n)})`; if (fern()) e.classList.add('warm'); else e.style.background = f } else e.style.background = ringVon(b.l); e.style.width = e.style.height = d + 'px'; e.setAttribute('aria-label', `${b.name}: ${n} Inserate`); e.dataset.tip = JSON.stringify([b.name, [['Inserate', String(n)]]]) }
+      else { e.className = `kschild ${o.art}`; if (o.art === 'inserat') { if (waerme && fern()) e.classList.add('warm'); if (o.offen) { e.classList.add('offen'); e.style.borderColor = o.farbe } else e.style.background = o.farbe; e.style.zIndex = 2 } else setze(e, html`<i></i>${o.schild}`); if (o.art === 'teil') { e.style.background = o.farbe; e.style.color = o.score >= 85 ? '#1a1024' : '#fff' } e.setAttribute('aria-label', o.art === 'teil' ? `${o.name}, Lage ${o.schild}` : `${o.ort}: ${o.name}`); const t = tipp(o); if (t) e.dataset.tip = t }
       e.dataset.n = o.art + o.id;
       e.onclick = ev => { ev.stopPropagation(); if (zieht) return; const tp = $('#tipp'); if (tp) tp.hidden = true;
-        if (b.punkte > 1 && sicht.k < 2 ** 15) { const [a, c, f, g] = b.rand, alt = sicht.k; zu([a, c, f, g], 90, 2 ** 15); if (sicht.k < alt * 1.5) { sicht.k = alt * 2; const r = gr(); sicht.x = r.width / 2 - (a + f) / 2 * sicht.k; sicht.y = r.height / 2 - (c + g) / 2 * sicht.k } return male() }
-        const q = e.getBoundingClientRect(), wo = { x: q.left + q.width / 2, y: q.top + q.height / 2 }; oeffne?.(n > 1 ? { art: 'gruppe', name: b.name, ort: o.ort, liste: b.l } : o, wo) };
+        const naeher = () => { const [a, c, f, g] = b.rand, alt = sicht.k; zu([a, c, f, g], 90, 2 ** 15); if (sicht.k < alt * 1.5) { sicht.k = alt * 2; const r = gr(); sicht.x = r.width / 2 - (a + f) / 2 * sicht.k; sicht.y = r.height / 2 - (c + g) / 2 * sicht.k } male() };
+        if (b.punkte > 1 && sicht.k < 2 ** 15 && !waerme) return naeher();
+        const q = e.getBoundingClientRect(), wo = { x: q.left + q.width / 2, y: q.top + q.height / 2 }; oeffne?.(n > 1 ? { art: 'gruppe', name: b.name, ort: o.ort, liste: b.l, naeher: b.punkte > 1 && sicht.k < 2 ** 15 ? naeher : null } : o, wo) };
       e.onpointerenter = () => n > 1 || ueber?.(o); e.onpointerleave = () => ueber?.(null);
       ebene.append(e);
     });
@@ -83,10 +103,10 @@ export async function karte(el, { objekte = [], auf: oeffne, region = [], farbig
   }
   const markiere = () => B.forEach(b => b.e.classList.toggle('hell', hell != null && b.l.some(o => o.art + o.id === hell)));
   function male() {
-    if (!el.isConnected || !gr().width) return; clearTimeout(still); clearTimeout(uhr); if (blasenK !== sicht.k) buendeln(); stellen(); kacheln();
+    if (!el.isConnected || !gr().width) return; clearTimeout(still); clearTimeout(uhr); if (blasenK !== sicht.k) buendeln(); stellen(); kacheln(); warm();
   }
   const bewege = () => { if (!bild) bild = requestAnimationFrame(() => {
-    bild = 0; if (!el.isConnected) return; legen(); const f = sicht.k / (blasenK || 1); if (f < .7 || f > 1.45) buendeln(); stellen();
+    bild = 0; if (!el.isConnected) return; legen(); const f = sicht.k / (blasenK || 1); if (f < .7 || f > 1.45) buendeln(); stellen(); warm();
     clearTimeout(still); still = setTimeout(male, 130); if (stufe !== zielstufe()) { clearTimeout(uhr); uhr = setTimeout(kacheln, 60) } else kacheln();
   }) };
 
@@ -119,7 +139,7 @@ export async function karte(el, { objekte = [], auf: oeffne, region = [], farbig
   new ResizeObserver(() => { if (el.isConnected) { if (fest) nah(); male() } }).observe(el);
   male();
   return {
-    zeige(la, lo) { const r = gr(); sicht.k = Math.max(sicht.k, 2 ** 13); sicht.x = r.width / 2 - X(lo) * sicht.k; sicht.y = r.height / 2 - Y(la) * sicht.k; male() },
+    zeige(la, lo, k) { const r = gr(); sicht.k = k || Math.max(sicht.k, 2 ** 13); sicht.x = r.width / 2 - X(lo) * sicht.k; sicht.y = r.height / 2 - Y(la) * sicht.k; male() },
     hebe(n) { hell = n; markiere() },
   };
 }
